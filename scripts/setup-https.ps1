@@ -4,9 +4,26 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-if (-not (Get-Command mkcert -ErrorAction SilentlyContinue)) {
-  Write-Error 'mkcert non trovato. Installa con: winget install FiloSottile.mkcert'
+# Cerca mkcert: PATH, cartella del progetto, cartella di winget (anche se il terminale
+# non ha ancora ricaricato il PATH dopo l'installazione)
+$mk = (Get-Command mkcert -ErrorAction SilentlyContinue).Source
+if (-not $mk) {
+  $candidates = @(
+    (Join-Path (Get-Location) 'mkcert.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\mkcert.exe')
+  ) + (Get-ChildItem (Join-Path (Get-Location) 'mkcert*.exe') -ErrorAction SilentlyContinue | ForEach-Object FullName) `
+    + (Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter 'mkcert*.exe' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+  $mk = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 }
+if (-not $mk) {
+  Write-Host 'mkcert non trovato.' -ForegroundColor Red
+  Write-Host '  1) winget install FiloSottile.mkcert   poi CHIUDI e RIAPRI VS Code'
+  Write-Host '  2) oppure scarica mkcert-v*-windows-amd64.exe da github.com/FiloSottile/mkcert/releases'
+  Write-Host '     e mettilo nella cartella del progetto (accanto a package.json)'
+  exit 1
+}
+Write-Host "Uso mkcert: $mk"
+Set-Alias mkcert $mk
 
 $ips = Get-NetIPAddress -AddressFamily IPv4 |
   Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
