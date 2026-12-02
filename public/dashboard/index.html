@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Booth · Dashboard</title>
+  <link rel="stylesheet" href="/shared/base.css">
+  <link rel="stylesheet" href="/dashboard/dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🎥 <b>VideoBooth</b> 360</div>
+    <label class="event-switch">Evento attivo
+      <select id="activeEventSelect"></select>
+    </label>
+    <div class="chips">
+      <span class="chip" id="chipServer"><span class="dot"></span> Server</span>
+      <span class="chip" id="chipCamera"><span class="dot"></span> Fotocamera</span>
+      <span class="chip" id="chipInternet"><span class="dot"></span> Internet</span>
+      <span class="chip" id="chipDrive"><span class="dot"></span> Drive</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ======================== COLONNA LIVE ======================== -->
+    <section class="col-live">
+      <div class="card live">
+        <div class="card-head">
+          <h2>Controllo Live</h2>
+          <span class="muted" id="liveConfig"></span>
+        </div>
+        <div id="cameraBox" class="camera-box"></div>
+
+        <button id="startBtn" class="start-btn" disabled>
+          <span class="start-label">AVVIA REGISTRAZIONE</span>
+          <span class="start-sub">barra spaziatrice</span>
+        </button>
+        <button id="cancelBtn" class="btn ghost hidden">Annulla ripresa</button>
+
+        <div id="pipeline" class="pipeline"></div>
+      </div>
+
+      <div class="card review">
+        <div class="card-head">
+          <h2>Revisione</h2>
+          <span class="muted" id="reviewCount"></span>
+        </div>
+        <div class="review-body">
+          <div class="player-wrap">
+            <video id="player" controls playsinline loop></video>
+            <div id="playerEmpty" class="player-empty">Il video montato apparirà qui</div>
+          </div>
+          <div class="review-side">
+            <div id="reviewInfo" class="review-info"></div>
+            <button id="approveBtn" class="btn ok big" disabled>✅ Approva e carica su Drive</button>
+            <button id="discardBtn" class="btn danger" disabled>🗑 Scarta</button>
+            <button id="rerenderBtn" class="btn ghost" disabled title="Rimonta con preset/cornice/audio attuali">↻ Rimonta con impostazioni attuali</button>
+            <div id="reviewStrip" class="review-strip"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== COLONNA CONFIG ======================== -->
+    <section class="col-config card">
+      <nav class="tabs">
+        <button data-tab="event" class="active">Evento</button>
+        <button data-tab="assets">Grafica &amp; Audio</button>
+        <button data-tab="effects">Effetti</button>
+        <button data-tab="queue">Coda Upload <span id="queueBadge" class="badge hidden"></span></button>
+        <button data-tab="devices">Dispositivi</button>
+      </nav>
+
+      <!-- Evento -->
+      <div class="tab" data-panel="event">
+        <form id="eventForm" class="form">
+          <div class="row">
+            <label>Nome evento<input name="name" required maxlength="80" placeholder="Matrimonio Giulia &amp; Marco"></label>
+          </div>
+          <div class="row">
+            <label>Link cartella Google Drive
+              <input name="driveFolderUrl" placeholder="https://drive.google.com/drive/folders/…">
+            </label>
+            <button type="button" id="checkDriveBtn" class="btn ghost">Verifica</button>
+          </div>
+          <div id="folderInfo" class="hint"></div>
+          <div class="row two">
+            <label><span>Durata registrazione <output id="durOut">10</output> s</span>
+              <input type="range" name="recordDuration" min="5" max="15" step="1" value="10">
+            </label>
+            <label><span>Countdown <output id="cdOut">3</output> s</span>
+              <input type="range" name="countdown" min="0" max="10" step="1" value="3">
+            </label>
+          </div>
+          <div class="row">
+            <label>Logo agenzia (PNG/SVG/JPG)<input type="file" name="logo" accept="image/*"></label>
+            <img id="logoPreview" class="logo-preview hidden" alt="">
+            <label class="check hidden" id="removeLogoWrap"><input type="checkbox" name="removeLogo" value="true"> rimuovi</label>
+          </div>
+          <details>
+            <summary>Personalizzazione display</summary>
+            <div class="row"><label>Testo sotto il QR<input name="subtitle" maxlength="120"></label></div>
+            <div class="row two">
+              <label>Sfondo<input type="color" name="bgColor" value="#0b0b12"></label>
+              <label>Colore accento<input type="color" name="accentColor" value="#ff3d7f"></label>
+            </div>
+            <div class="row"><label>URL QR personalizzato (opzionale, sostituisce il link Drive)<input name="qrUrlOverride" placeholder="https://…"></label></div>
+          </details>
+          <div class="row actions">
+            <button type="submit" class="btn primary" id="saveEventBtn">Salva evento</button>
+            <button type="button" class="btn ghost" id="newEventBtn">+ Nuovo evento</button>
+            <button type="button" class="btn danger ghost" id="deleteEventBtn">Elimina</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Grafica & Audio -->
+      <div class="tab hidden" data-panel="assets">
+        <h3>Cornici / overlay PNG 9:16</h3>
+        <div class="upload-row">
+          <input type="file" id="overlayFile" accept="image/png">
+          <span class="hint">PNG trasparente 1080×1920</span>
+        </div>
+        <div id="overlayList" class="asset-grid"></div>
+
+        <h3>Musica di sottofondo</h3>
+        <div class="upload-row">
+          <input type="file" id="audioFile" accept="audio/mpeg,audio/mp3,audio/*">
+          <span class="hint">MP3 – dopo il caricamento scegli il pezzo da 15s</span>
+        </div>
+        <div id="audioList" class="audio-list"></div>
+        <div id="trimmer" class="trimmer hidden"></div>
+      </div>
+
+      <!-- Effetti -->
+      <div class="tab hidden" data-panel="effects">
+        <h3>Preset Speed Ramping</h3>
+        <div id="presetList" class="preset-grid"></div>
+      </div>
+
+      <!-- Coda Upload -->
+      <div class="tab hidden" data-panel="queue">
+        <div class="queue-head">
+          <h3>Coda caricamento Google Drive</h3>
+          <span id="queueSummary" class="muted"></span>
+        </div>
+        <table class="queue">
+          <thead><tr><th></th><th>Video</th><th>Ora</th><th>Stato</th><th></th></tr></thead>
+          <tbody id="queueBody"></tbody>
+        </table>
+        <p class="hint">Grezzo e montato sono sempre salvati in locale (cartella <code>data/events</code>), anche se l'upload fallisce.</p>
+      </div>
+
+      <!-- Dispositivi -->
+      <div class="tab hidden" data-panel="devices">
+        <div id="devicesBox"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.min.js"></script>
+  <script type="module" src="/dashboard/dashboard.js"></script>
+</body>
+</html>
