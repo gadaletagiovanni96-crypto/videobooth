@@ -45,7 +45,7 @@ router.get('/system', wrap(async (req, res) => {
     render: renderQueue.stats(),
     uploads: uploads.summary(),
     urls: lan.map((a) => ({ ...a, base: `${proto}://${a.address}:${port}` })),
-    caUrl: https && lan[0] && fs.existsSync(path.join(cfg.CERTS_DIR, 'rootCA.pem')) ? `http://${lan[0].address}:${cfg.HTTP_PORT}/ca.crt` : null,
+    caUrl: https && lan[0] && fs.existsSync(path.join(cfg.CERTS_DIR, 'rootCA.pem')) ? `http://${lan[0].address}:${cfg.HTTP_PORT}/ca` : null,
   });
 }));
 

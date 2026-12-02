@@ -18,7 +18,9 @@ const { ensureDir } = require('./utils/files');
 db.load();
 for (const d of [cfg.EVENTS_DIR, cfg.ASSETS_DIR]) ensureDir(d);
 
-const { createApp, caHandler } = require('./app');
+const express = require('express');
+const { createApp } = require('./app');
+const { caRouter } = require('./routes/ca');
 const realtime = require('./realtime');
 const network = require('./services/network');
 const renderQueue = require('./services/renderQueue');
@@ -36,26 +38,17 @@ let mainServer;
 if (useHttps) {
   mainServer = https.createServer({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }, app);
   mainServer.listen(cfg.HTTPS_PORT, '0.0.0.0');
-  // HTTP: redirect verso HTTPS + download della root CA
-  http.createServer((req, res) => {
-    if (req.url === '/ca.crt') return caHandler(req, Object.assign(res, expressShim(res)));
+  // HTTP: pagina/download del certificato (/ca…) + redirect di tutto il resto verso HTTPS
+  const plain = express();
+  plain.use(caRouter());
+  plain.use((req, res) => {
     const host = (req.headers.host || 'localhost').replace(/:\d+$/, '');
-    res.writeHead(302, { Location: `https://${host}:${cfg.HTTPS_PORT}${req.url}` });
-    res.end();
-  }).listen(cfg.HTTP_PORT, '0.0.0.0');
+    res.redirect(302, `https://${host}:${cfg.HTTPS_PORT}${req.originalUrl}`);
+  });
+  http.createServer(plain).listen(cfg.HTTP_PORT, '0.0.0.0');
 } else {
   mainServer = http.createServer(app);
   mainServer.listen(cfg.HTTP_PORT, '0.0.0.0');
-}
-
-/** Mini-shim per riusare caHandler sul server HTTP "nudo" */
-function expressShim(res) {
-  return {
-    status(c) { res.statusCode = c; return this; },
-    type(t) { res.setHeader('Content-Type', t); return this; },
-    attachment(n) { res.setHeader('Content-Disposition', `attachment; filename="${n}"`); return this; },
-    send(b) { res.end(b); return this; },
-  };
 }
 
 realtime.init(mainServer);
@@ -78,13 +71,28 @@ mainServer.on('listening', async () => {
     '  │',
     `  │ Dashboard  ${proto}://localhost:${port}/dashboard`,
   ];
-  for (const a of network.lanAddresses()) {
-    lines.push(`  │ [${a.name}] ${proto}://${a.address}:${port}/  →  /display  /camera  /dashboard`);
+  const lan = network.lanAddresses();
+  for (const a of lan) {
+    lines.push(`  │ ${a.virtual ? '(virtuale) ' : '★ '}[${a.name}] ${proto}://${a.address}:${port}/  →  /display  /camera  /dashboard`);
   }
-  if (useHttps) lines.push(`  │ Root CA per i dispositivi: http://<IP>:${cfg.HTTP_PORT}/ca.crt`);
+  if (useHttps && lan[0]) lines.push(`  │ Certificato per i dispositivi: http://${lan[0].address}:${cfg.HTTP_PORT}/ca`);
+  checkCertCoversIps(lan);
   lines.push('  └──────────────────────────────────────────────────────────', '');
   console.log(lines.join('\n'));
 });
+
+/** Avvisa se l'IP attuale del PC non è nel certificato (es. cambio rete/hotspot) */
+function checkCertCoversIps(lan) {
+  if (!useHttps) return;
+  try {
+    const { X509Certificate } = require('crypto');
+    const san = new X509Certificate(fs.readFileSync(certFile)).subjectAltName || '';
+    const missing = lan.filter((a) => !a.virtual && !san.includes(`IP Address:${a.address}`));
+    for (const a of missing) {
+      console.log(`  ⚠️  L'IP ${a.address} (${a.name}) NON è nel certificato: riesegui lo script setup-https e riavvia.`);
+    }
+  } catch { /* certificato non leggibile */ }
+}
 
 function shutdown() {
   console.log('\nArresto: salvataggio database…');

@@ -7,14 +7,29 @@ const os = require('os');
 const dns = require('dns').promises;
 const bus = require('../bus');
 
+// Schede virtuali/VPN che i telefoni non possono raggiungere (WSL, Hyper-V, VirtualBox, …)
+const VIRTUAL = /vEthernet|WSL|Hyper-V|VirtualBox|vboxnet|VMware|vmnet|docker|br-|veth|Loopback|Bluetooth|utun|tailscale|zerotier|Npcap|TAP-|OpenVPN|WireGuard/i;
+
+function score(name, ip) {
+  if (VIRTUAL.test(name)) return 0;
+  if (ip.startsWith('169.254.')) return 0;              // nessun DHCP
+  let s = 10;
+  if (/wi-?fi|wlan|wireless|^en\d|^eth|ethernet/i.test(name)) s += 5;
+  if (ip.startsWith('172.20.10.')) s += 4;             // hotspot iPhone
+  else if (ip.startsWith('192.168.')) s += 3;          // router domestici / hotspot Android
+  else if (ip.startsWith('10.')) s += 2;
+  return s;
+}
+
+/** IPv4 LAN ordinati: prima le interfacce reali (Wi-Fi/Ethernet), in fondo quelle virtuali */
 function lanAddresses() {
   const out = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const a of list || []) {
-      if (a.family === 'IPv4' && !a.internal) out.push({ name, address: a.address });
+      if (a.family === 'IPv4' && !a.internal) out.push({ name, address: a.address, virtual: score(name, a.address) === 0, _s: score(name, a.address) });
     }
   }
-  return out;
+  return out.sort((a, b) => b._s - a._s).map(({ _s, ...a }) => a);
 }
 
 let online = null;

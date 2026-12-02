@@ -1,9 +1,9 @@
 'use strict';
 const path = require('path');
-const fs = require('fs');
 const express = require('express');
 const cfg = require('./config');
 const api = require('./routes/api');
+const { caRouter } = require('./routes/ca');
 
 function createApp({ https }) {
   const app = express();
@@ -23,17 +23,11 @@ function createApp({ https }) {
   app.use('/media/events', express.static(cfg.EVENTS_DIR, { fallthrough: false, maxAge: 0 }));
   app.use('/media/assets', express.static(cfg.ASSETS_DIR, { fallthrough: false, maxAge: '1h' }));
 
-  // Root CA di mkcert, da installare su iPad/smartphone (vedi docs/SETUP-HTTPS.md)
-  app.get('/ca.crt', caHandler);
+  // Root CA di mkcert da installare su iPad/smartphone: /ca, /ca.mobileconfig, /ca.crt
+  app.use(caRouter());
 
   app.use('/api', api);
   return app;
 }
 
-function caHandler(_req, res) {
-  const ca = path.join(cfg.CERTS_DIR, 'rootCA.pem');
-  if (!fs.existsSync(ca)) return res.status(404).send('rootCA.pem non trovato: esegui npm run https:setup');
-  res.type('application/x-x509-ca-cert').attachment('videobooth-rootCA.crt').send(fs.readFileSync(ca));
-}
-
-module.exports = { createApp, caHandler };
+module.exports = { createApp };

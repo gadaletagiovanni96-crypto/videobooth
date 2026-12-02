@@ -10,6 +10,13 @@ Il certificato contiene l'IP del PC. Se il router assegna un IP diverso a ogni e
 - **Consigliato**: usare un router dedicato al booth e configurare una **prenotazione DHCP** (DHCP reservation) per il MAC del PC (es. `192.168.8.10`).
 - In alternativa: rieseguire lo script a ogni cambio di IP (i dispositivi non devono reinstallare la CA, che resta la stessa).
 
+### Usare l'hotspot di un telefono (prove, piccoli eventi)
+
+- **Il telefono che fa da hotspot spesso NON riesce ad aprire le pagine del PC** (su iPhone praticamente mai): l'hotspot collega a internet i dispositivi connessi, ma il telefono che lo crea non "vede" il PC. Fotocamera, iPad e telefono da cui installi il certificato devono essere **altri dispositivi connessi allo stesso hotspot**.
+- Con l'hotspot di un iPhone il PC prende un IP tipo `172.20.10.x`, con Android `192.168.43.x` o simili, e può cambiare a ogni connessione. Collega il PC all'hotspot **prima** di lanciare lo script, e rilancialo se il server avvisa "L'IP … NON è nel certificato".
+- Windows considera l'hotspot una rete **Pubblica** e blocca le connessioni in entrata: impostala come **Privata** (Impostazioni → Rete e Internet → Wi-Fi → nome hotspot → Tipo di profilo di rete → Privato).
+- Per l'evento vero è meglio un **router dedicato** (anche un router 4G portatile).
+
 ## 1. Installare mkcert
 
 | Sistema | Comando |
@@ -53,16 +60,16 @@ Avviando `npm start` il server rileva i certificati e si mette in ascolto su:
 
 ## 3. Installare la CA sui dispositivi (una sola volta per dispositivo)
 
-Dalla dashboard, tab **Dispositivi**, c'è un QR "🔐 Certificato" che punta a `http://<IP>:3000/ca.crt`.
+Dalla dashboard, tab **Dispositivi**, c'è un QR "🔐 Certificato" che apre `http://<IP>:3000/ca`: una pagina con le istruzioni e i pulsanti di download (profilo `.mobileconfig` per iOS, `.crt` per Android). Il terminale del server mostra lo stesso indirizzo all'avvio.
 
 ### iPhone / iPad (Safari)
-1. Apri `http://<IP>:3000/ca.crt` **con Safari** e conferma "Consenti" per scaricare il profilo.
-2. **Impostazioni → Generali → VPN e gestione dispositivi** → profilo "mkcert…" → **Installa**.
-3. **Impostazioni → Generali → Info → Impostazioni attendibilità certificati** → attiva l'interruttore per la CA mkcert. *(Passo spesso dimenticato: senza di esso il certificato non è considerato attendibile.)*
+1. Apri `http://<IP>:3000/ca` **con Safari** (non Chrome) → **Scarica profilo per iPhone/iPad** → **Consenti** → Chiudi.
+2. **Impostazioni** → in alto **Profilo scaricato** (oppure Generali → **VPN e gestione dispositivi**) → **Installa**.
+3. **Impostazioni → Generali → Info → Impostazioni attendibilità certificati** → attiva **Video Booth 360 Root CA**. *(Passo spesso dimenticato: senza di esso il certificato non è considerato attendibile.)*
 4. Apri `https://<IP>:3443/display` (iPad) o `/camera` (iPhone): il lucchetto deve essere senza avvisi.
 
 ### Android (Chrome)
-1. Apri `http://<IP>:3000/ca.crt` e scarica il file.
+1. Apri `http://<IP>:3000/ca` → **Scarica certificato per Android**.
 2. **Impostazioni → Sicurezza → Altre impostazioni di sicurezza → Installa da memoria dispositivo → Certificato CA** (il percorso varia per produttore; cerca "certificato CA" nelle impostazioni). Conferma l'avviso.
 3. Apri `https://<IP>:3443/camera`.
 
