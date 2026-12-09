@@ -1,9 +1,0 @@
-{
-  "name": "Video Booth Display",
-  "short_name": "Booth QR",
-  "start_url": "/display",
-  "display": "fullscreen",
-  "orientation": "portrait",
-  "background_color": "#0b0b12",
-  "theme_color": "#0b0b12"
-}

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b0b12">
+  <title>Video Booth · Regia</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/regia.css">
+</head>
+<body data-tab="live">
+  <header class="topbar">
+    <div class="brand">🎬 <b>Video Booth</b> <span class="muted">Regia</span></div>
+    <label class="event-switch"><span>Evento</span><select id="eventSelect"></select></label>
+    <div class="chips">
+      <span class="chip" id="chipCam"><span class="dot"></span><span>Telefono</span></span>
+      <span class="chip" id="chipDisplay"><span class="dot"></span><span>Schermo QR</span></span>
+      <span class="chip" id="chipGoogle"><span class="dot"></span><span>Drive</span></span>
+      <span class="chip" id="chipNet"><span class="dot"></span><span>Internet</span></span>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="live" class="only-narrow">🎥 Live</button>
+    <button data-tab="event">📝 Evento &amp; Drive</button>
+    <button data-tab="assets">🖼 Grafica &amp; Musica</button>
+    <button data-tab="effects">⚡ Effetti</button>
+    <button data-tab="queue">📤 Coda <span class="badge hidden" id="queueBadge"></span></button>
+    <button data-tab="devices">📱 Dispositivi</button>
+  </nav>
+
+  <div id="authBanner" class="banner hidden">
+    <span>🔑 L'accesso a Google è scaduto: i video restano in coda finché non ti ricolleghi.</span>
+    <button class="btn small accent" id="authBannerBtn">Ricollega Google</button>
+  </div>
+  <div id="backupBanner" class="banner hidden">
+    <span>💾 Per continuare a salvare i video nella cartella del computer serve un tocco.</span>
+    <button class="btn small" id="backupBannerBtn">Riattiva backup</button>
+  </div>
+
+  <main class="layout">
+    <!-- ======================================================== LIVE -->
+    <section class="pane pane-live" data-pane="live">
+      <div class="card checklist hidden" id="checklist">
+        <div class="card-head"><h2>Prima di iniziare</h2><button class="btn small ghost" id="hideChecklist">Nascondi</button></div>
+        <ol id="checkItems"></ol>
+      </div>
+
+      <div class="card">
+        <div class="camera-box" id="cameraBox">
+          <span class="dot" id="camDot"></span>
+          <div class="cam-text">
+            <div class="cam-state" id="camState">Nessun telefono collegato</div>
+            <div class="cam-meta" id="camMeta">Apri “Dispositivi” e inquadra il QR “Fotocamera” con il telefono</div>
+          </div>
+        </div>
+        <button class="start-btn" id="startBtn" disabled>
+          <span class="start-label" id="startLabel">AVVIA</span>
+          <span class="start-sub" id="startSub"></span>
+        </button>
+        <button class="btn danger hidden" id="cancelBtn">✖ Annulla ripresa</button>
+        <div class="pipeline hidden" id="pipeline">
+          <div class="steps">
+            <div class="step" data-step="countdown">Countdown</div>
+            <div class="step" data-step="recording">Ripresa</div>
+            <div class="step" data-step="transfer">Invio</div>
+            <div class="step" data-step="rendering">Montaggio</div>
+            <div class="step" data-step="review">Revisione</div>
+          </div>
+          <div class="pipeline-label"><span id="pipeLabel"></span><span id="pipePct"></span></div>
+          <div class="bar"><div id="pipeFill"></div></div>
+          <div class="error-box hidden" id="pipeError"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Anteprima</h2><span class="muted" id="reviewCount"></span></div>
+        <div class="review-body">
+          <div class="player-wrap">
+            <video id="player" playsinline controls loop></video>
+            <div class="player-empty" id="playerEmpty">Qui vedrai il video finito, pronto da approvare.</div>
+          </div>
+          <div class="review-side">
+            <div class="review-info" id="reviewInfo"></div>
+            <button class="btn ok big" id="approveBtn" disabled>✔ Approva e carica</button>
+            <button class="btn danger" id="discardBtn" disabled>✖ Scarta</button>
+            <div class="row-inline">
+              <select id="rerenderPreset"></select>
+              <button class="btn" id="rerenderBtn" disabled>↻ Rifai</button>
+            </div>
+            <button class="btn ghost" id="downloadBtn" disabled>⬇ Scarica sul dispositivo</button>
+            <div class="review-strip" id="reviewStrip"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== EVENTO -->
+    <section class="pane" data-pane="event">
+      <div class="card form" id="eventForm">
+        <div class="card-head">
+          <h2>Evento</h2>
+          <div class="row-inline">
+            <button class="btn small" id="newEventBtn">＋ Nuovo evento</button>
+            <button class="btn small danger ghost" id="deleteEventBtn">Elimina</button>
+          </div>
+        </div>
+        <div class="row two">
+          <label>Nome evento<input name="name" maxlength="60" required></label>
+          <label>Sottotitolo (opzionale)<input name="subtitle" maxlength="80" placeholder="es. 18 anni di Giulia"></label>
+        </div>
+        <div class="row two">
+          <label>Durata ripresa <output data-for="duration"></output><input type="range" name="duration" min="5" max="15" step="1"></label>
+          <label>Countdown <output data-for="countdown"></output><input type="range" name="countdown" min="0" max="10" step="1"></label>
+        </div>
+        <div class="row two">
+          <label>Colore sfondo schermo<input type="color" name="bgColor"></label>
+          <label>Colore accento<input type="color" name="accentColor"></label>
+        </div>
+        <div class="row">
+          <label>Logo (PNG/JPG, opzionale)
+            <span class="row-inline"><img id="logoPreview" class="logo-preview hidden" alt=""><span class="btn small">＋ Scegli immagine<input type="file" id="logoInput" accept="image/*" hidden></span><button type="button" class="btn small ghost hidden" id="logoRemove">Rimuovi</button></span>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" name="autoApprove"> Approva e carica automaticamente (salta la revisione)</label>
+      </div>
+
+      <div class="card" id="driveCard">
+        <div class="card-head"><h2>Google Drive</h2><span class="muted" id="driveAccount"></span></div>
+        <div id="driveNotConfigured" class="hint hidden">
+          ⚙️ Google non è ancora configurato su questa app. Il proprietario deve inserire il <b>Client ID</b> una sola volta
+          (vedi <i>docs/CONFIGURAZIONE-INIZIALE.md</i>) oppure incollarlo in <b>Dispositivi → Impostazioni avanzate</b>.
+        </div>
+        <div id="driveSignedOut" class="hidden">
+          <p class="hint">Accedi con <b>il tuo</b> account Google: l'app creerà la cartella dell'evento nel tuo Drive e ci caricherà i video. Non serve nessuna chiave.</p>
+          <button class="btn primary big" id="signInBtn">Accedi con Google</button>
+        </div>
+        <div id="driveSignedIn" class="hidden">
+          <div id="folderNone">
+            <p class="hint">Crea la cartella per questo evento: verrà resa visibile a chi ha il link e il suo QR comparirà sullo schermo e nella stampa.</p>
+            <div class="row-inline wrap">
+              <button class="btn primary" id="createFolderBtn">📁 Crea cartella “<span id="createFolderName"></span>”</button>
+              <button class="btn hidden" id="pickFolderBtn">Scegli dal mio Drive</button>
+            </div>
+            <details class="paste">
+              <summary>Ho già una cartella creata con questa app</summary>
+              <div class="row-inline"><input id="folderLink" placeholder="Incolla il link della cartella Drive"><button class="btn" id="useFolderBtn">Usa</button></div>
+            </details>
+          </div>
+          <div id="folderSet" class="hidden">
+            <div class="folder-box">
+              <div class="qr-mini" id="folderQr"></div>
+              <div>
+                <div class="folder-name" id="folderName"></div>
+                <div class="hint" id="folderPublic"></div>
+                <div class="row-inline wrap">
+                  <a class="btn small" id="folderOpen" target="_blank" rel="noopener">Apri su Drive</a>
+                  <button class="btn small" id="printQrBtn">🖨 Stampa QR ospiti</button>
+                  <button class="btn small ghost" id="changeFolderBtn">Cambia cartella</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="row-inline wrap account-actions">
+            <button class="btn small ghost" id="switchAccountBtn">Cambia account</button>
+            <button class="btn small ghost" id="signOutBtn">Esci</button>
+          </div>
+        </div>
+        <details class="paste">
+          <summary>Link del QR personalizzato (avanzato)</summary>
+          <p class="hint">Di norma il QR porta alla cartella Drive. Puoi sostituirlo con un altro link (es. una galleria). Lascia vuoto per usare la cartella.</p>
+          <input id="qrUrlInput" placeholder="https://…">
+        </details>
+      </div>
+    </section>
+
+    <!-- ======================================================== GRAFICA & MUSICA -->
+    <section class="pane" data-pane="assets">
+      <div class="card">
+        <div class="card-head"><h2>Cornice / overlay</h2><span class="muted">PNG trasparente verticale 1080×1920</span></div>
+        <div class="upload-row"><label class="btn small">＋ Carica PNG<input type="file" id="overlayInput" accept="image/png" hidden></label></div>
+        <div class="asset-grid" id="overlayGrid"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Musica</h2><span class="muted">MP3, M4A o WAV · sostituisce l'audio</span></div>
+        <div class="upload-row"><label class="btn small">＋ Carica brano<input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></label></div>
+        <div class="audio-list" id="musicList"></div>
+        <div class="trimmer hidden" id="trimmer"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================== EFFETTI -->
+    <section class="pane" data-pane="effects">
+      <div class="card">
+        <div class="card-head"><h2>Speed ramp</h2><span class="muted" id="effectsHint"></span></div>
+        <div class="preset-grid" id="presetGrid"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================== CODA -->
+    <section class="pane" data-pane="queue">
+      <div class="card">
+        <div class="card-head"><h2>Video dell'evento</h2><span class="muted" id="queueSummary"></span></div>
+        <div class="row-inline wrap">
+          <button class="btn small" id="retryAllBtn">↻ Riprova errori</button>
+          <button class="btn small" id="downloadAllBtn">⬇ Scarica tutti i finali</button>
+          <button class="btn small ghost" id="freeSpaceBtn">🧹 Libera spazio</button>
+        </div>
+        <div class="table-wrap"><table class="queue"><thead><tr><th></th><th>#</th><th>Ora</th><th>Stato</th><th>Drive</th><th></th></tr></thead><tbody id="queueBody"></tbody></table></div>
+        <p class="hint" id="storageHint"></p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Backup locale</h2></div>
+        <p class="hint">I video (grezzi e finali) restano salvati in questo browser finché non usi “Libera spazio”.</p>
+        <div id="backupFolderBox" class="hidden">
+          <p class="hint">Su computer puoi anche copiarli automaticamente in una cartella del disco.</p>
+          <div class="row-inline wrap">
+            <button class="btn small" id="chooseBackupBtn">📂 Scegli cartella di backup</button>
+            <span class="muted" id="backupName"></span>
+            <button class="btn small ghost hidden" id="forgetBackupBtn">Disattiva</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================== DISPOSITIVI -->
+    <section class="pane" data-pane="devices">
+      <div class="card">
+        <div class="card-head"><h2>Collega i dispositivi</h2></div>
+        <p class="hint">Tutti i dispositivi connessi allo stesso hotspot. Inquadra il QR con la fotocamera del telefono: si apre la pagina giusta, già collegata a questa regia.</p>
+        <div class="dev-grid">
+          <div class="dev">
+            <div class="dev-title">📱 Fotocamera</div>
+            <div class="qr-box" id="qrCamera"></div>
+            <div class="row-inline center"><button class="btn small" data-copy="camera">Copia link</button><button class="btn small" data-share="camera">Condividi</button></div>
+            <div class="dev-status" id="devCamera"></div>
+          </div>
+          <div class="dev">
+            <div class="dev-title">🖥 Schermo QR ospiti</div>
+            <div class="qr-box" id="qrDisplay"></div>
+            <div class="row-inline center"><button class="btn small" data-copy="display">Copia link</button><button class="btn small" data-share="display">Condividi</button></div>
+            <div class="dev-status" id="devDisplay"></div>
+          </div>
+        </div>
+        <p class="hint">Niente schermo? Usa <b>Evento &amp; Drive → Stampa QR ospiti</b> e appoggia il foglio accanto al set.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Compatibilità di questo dispositivo</h2></div>
+        <ul class="compat" id="compatList"><li>Verifica in corso…</li></ul>
+      </div>
+
+      <div class="card form">
+        <div class="card-head"><h2>Impostazioni avanzate</h2></div>
+        <details>
+          <summary>Codice stanza</summary>
+          <p class="hint">I QR contengono un codice segreto: solo chi li inquadra può collegarsi. Generare un nuovo codice scollega tutti i dispositivi.</p>
+          <button class="btn small danger" id="newRoomBtn">Genera nuovo codice</button>
+        </details>
+        <details>
+          <summary>Google (solo per il proprietario dell'app)</summary>
+          <p class="hint">Normalmente si scrive in <code>config.js</code>. Qui puoi inserirlo solo per questo dispositivo.</p>
+          <label>Client ID<input id="cfgClientId" placeholder="xxxx.apps.googleusercontent.com"></label>
+          <label>API key (facoltativa, per “Scegli dal mio Drive”)<input id="cfgApiKey"></label>
+          <label>Numero progetto (facoltativo)<input id="cfgProject"></label>
+          <label>Server TURN (JSON, facoltativo)<input id="cfgTurn" placeholder='[{"urls":"turn:…","username":"…","credential":"…"}]'></label>
+          <button class="btn small" id="saveCfgBtn">Salva e ricarica</button>
+        </details>
+        <details>
+          <summary>Esporta / importa eventi</summary>
+          <p class="hint">Prepara eventi, grafiche e musica sul computer, esporta il file e importalo sul tablet.</p>
+          <div class="row-inline wrap">
+            <button class="btn small" id="exportBtn">⬇ Esporta evento attivo</button>
+            <label class="btn small">⬆ Importa<input type="file" id="importInput" accept=".json,application/json" hidden></label>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div id="unlock" class="unlock">
+    <div>
+      <h1>🎬 Regia pronta</h1>
+      <p>Tocca per iniziare. Lo schermo resterà acceso: <b>non chiudere e non mettere in secondo piano</b> questa pagina durante l'evento.</p>
+      <button class="btn primary big" id="unlockBtn">Inizia</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/regia/main.js"></script>
+</body>
+</html>

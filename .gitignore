@@ -1,9 +1,4 @@
 node_modules/
-data/
-certs/*
-!certs/.gitkeep
-config/*.json
-.env
+tools/node_modules/
 *.log
 .DS_Store
-mkcert*.exe

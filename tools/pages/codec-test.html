@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import { canEncodeVideo, Quality } from '../../vendor/media.js';
+const r = {};
+for (const [n, o] of Object.entries({ plain: { width: 1080, height: 1920 }, fps: { width: 1080, height: 1920, frameRate: 30 }, q: { width: 1080, height: 1920, frameRate: 30, quality: new Quality(10e6) }, q5: { width: 1080, height: 1920, frameRate: 30, quality: new Quality(5e6) } })) r[n] = await canEncodeVideo('avc', o);
+r.raw = (await VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 10e6, framerate: 30 })).supported;
+r.raw42 = (await VideoEncoder.isConfigSupported({ codec: 'avc1.42002a', width: 1080, height: 1920, bitrate: 10e6, framerate: 30 })).supported;
+window.r = r;
+</script>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b12">
+  <title>Video Booth 360</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/base.css">
+  <style>
+    body { display: grid; place-items: center; min-height: 100vh; padding: 24px 16px; }
+    main { max-width: 620px; width: 100%; display: flex; flex-direction: column; gap: 18px; }
+    h1 { margin: 0; font-size: 30px; display: flex; gap: 12px; align-items: center; }
+    h1 img { width: 44px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+    .card h2 { margin: 0 0 8px; font-size: 18px; }
+    ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+    .big { width: 100%; font-size: 19px; padding: 18px; }
+    .warn { color: #fde68a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1><img src="icon.svg" alt="">Video Booth 360</h1>
+    <p class="muted">Nessuna installazione: funziona nel browser di tablet, telefoni (iPhone e Android) e computer collegati allo stesso hotspot.</p>
+
+    <a class="btn accent big" href="regia.html">🎬 Usa questo dispositivo come REGIA</a>
+
+    <div class="card">
+      <h2>Come si collega tutto</h2>
+      <ol>
+        <li>Un telefono attiva l'<b>hotspot</b>; tablet/computer e gli altri telefoni si collegano a quell'hotspot.</li>
+        <li>Sul tablet (o computer) apri questa pagina e tocca <b>“Usa come REGIA”</b>.</li>
+        <li>Nella regia, scheda <b>Dispositivi</b>: inquadra il QR <b>Fotocamera</b> con il telefono che riprende.</li>
+        <li>Facoltativo: inquadra il QR <b>Schermo QR ospiti</b> con un secondo tablet/PC, oppure stampa il QR della cartella Drive.</li>
+      </ol>
+    </div>
+    <p class="hint">Telefono e schermo <b>non</b> si aprono da qui: si collegano solo inquadrando il QR mostrato dalla regia (contiene il codice segreto della stanza).</p>
+    <p class="hint warn hidden" id="httpWarn">⚠️ Questa pagina non è in HTTPS: la fotocamera non funzionerà. Usa l'indirizzo https://.</p>
+  </main>
+  <script>
+    if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) document.getElementById('httpWarn').classList.remove('hidden');
+  </script>
+</body>
+</html>

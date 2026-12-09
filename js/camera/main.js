@@ -1,0 +1,308 @@
+/**
+ * Fotocamera (telefono di qualsiasi animatore, iPhone o Android).
+ *  - si collega alla regia aprendo il link del QR (nessuna impostazione da cambiare)
+ *  - fotocamera posteriore, verticale 9:16, fps più alto supportato (ideale 60)
+ *  - su comando: countdown → registrazione per N secondi → invio diretto alla regia
+ *  - i video non ancora confermati dalla regia restano salvati sul telefono e
+ *    vengono reinviati automaticamente alla riconnessione
+ */
+import { connect, parseRoomHash } from '../shared/net.js';
+import { keepAwake, goFullscreen } from '../shared/wakelock.js';
+import { idb } from '../shared/idb.js';
+import { $ } from '../shared/ui.js';
+
+const roomInfo = parseRoomHash();
+const state = {
+  stream: null,
+  facing: 'environment',
+  settings: null,
+  mime: '',
+  phase: 'idle', // idle | ready | countdown | recording | uploading | error
+  takeId: null,
+  recorder: null,
+  timers: [],
+  cancelled: false,
+  battery: null,
+  regia: null, // peerId della regia
+  sending: false,
+};
+
+const show = (sel, on) => $(sel).classList.toggle('hidden', !on);
+const msg = (t) => { $('#statusMsg').textContent = t || ''; };
+
+if (!roomInfo) {
+  show('#noRoom', true);
+  show('#startOverlay', false);
+  throw new Error('Link senza stanza');
+}
+
+const net = connect(roomInfo, 'camera');
+
+/* ------------------------------------------------------------ regia */
+
+function setConn() {
+  const ok = !!state.regia;
+  $('#connDot').className = `dot ${ok ? 'ok' : 'err'}`;
+  $('#connText').textContent = ok ? 'Regia collegata' : 'In attesa della regia…';
+}
+setConn();
+
+function sendStatus(extra = {}) {
+  if (!state.regia) return;
+  net.send('status', {
+    state: state.phase, takeId: state.takeId, settings: state.settings, battery: state.battery,
+    label: deviceLabel(), pending: 0, ...extra,
+  }, state.regia).catch(() => {});
+}
+
+function setPhase(phase, extra) {
+  state.phase = phase;
+  sendStatus(extra);
+}
+
+net.on('hello', (data, peerId) => {
+  if (data?.role !== 'regia') return;
+  state.regia = peerId;
+  setConn();
+  sendStatus();
+  flushPending();
+});
+net.onPeer((peerId, joined) => {
+  if (!joined && peerId === state.regia) { state.regia = null; setConn(); }
+});
+net.on('config', (c) => { $('#eventName').textContent = c ? `${c.eventName} · ${c.duration}s` : ''; });
+
+net.on('cmd', (cmd, peerId) => {
+  if (cmd.type === 'start') {
+    const fail = (error) => net.send('cmd-ack', { takeId: cmd.takeId, ok: false, error }, peerId);
+    if (!state.stream) return fail('Fotocamera non ancora attivata sul telefono');
+    if (state.phase !== 'ready') return fail(`Fotocamera occupata (${state.phase})`);
+    net.send('cmd-ack', { takeId: cmd.takeId, ok: true }, peerId);
+    runTake(cmd);
+  } else if (cmd.type === 'cancel' && cmd.takeId === state.takeId) {
+    cancelTake();
+  }
+});
+
+net.on('raw-ack', async ({ takeId }) => {
+  await idb.del('pending', takeId).catch(() => {});
+  ackWaiters.get(takeId)?.();
+});
+
+/* ------------------------------------------------------------ fotocamera */
+
+const deviceLabel = () => {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  return ua.match(/Android[^;]*;\s*([^;)]+)/)?.[1]?.trim() || 'Telefono';
+};
+
+function pickMime() {
+  const candidates = [
+    'video/mp4;codecs=avc1.640028', // H.264: iPhone e Chrome Android recenti
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  return candidates.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Questo browser non supporta la fotocamera. Usa Safari (iPhone) o Chrome (Android).');
+  state.stream?.getTracks().forEach((t) => t.stop());
+  const base = {
+    width: { ideal: 1080 }, height: { ideal: 1920 }, aspectRatio: { ideal: 9 / 16 },
+    frameRate: { ideal: 60, max: 60 },
+  };
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: { exact: state.facing } } });
+  } catch (e) {
+    if (e.name === 'NotAllowedError') throw new Error('Permesso fotocamera negato: ricarica la pagina e tocca "Consenti".');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: state.facing } });
+  }
+  const track = stream.getVideoTracks()[0];
+  try {
+    const caps = track.getCapabilities?.() || {};
+    const maxFps = Math.min(60, caps.frameRate?.max || 30);
+    await track.applyConstraints({ ...base, frameRate: { ideal: maxFps, min: Math.min(24, maxFps) } });
+  } catch { /* si tiene quanto ottenuto */ }
+  state.stream = stream;
+  $('#preview').srcObject = stream;
+  $('#preview').style.transform = state.facing === 'user' ? 'scaleX(-1)' : '';
+  const s = track.getSettings();
+  state.mime = pickMime();
+  state.settings = { width: s.width, height: s.height, fps: Math.round(s.frameRate || 0), mime: state.mime };
+  $('#camInfo').textContent = `${s.width}×${s.height} · ${Math.round(s.frameRate || 0)}fps`;
+  msg(s.width > s.height ? '⚠️ Immagine orizzontale: blocca la rotazione in verticale' : '');
+  track.addEventListener('ended', () => { msg('⚠️ Fotocamera interrotta: tocca lo schermo per riattivarla'); setPhase('error', { error: 'Fotocamera interrotta' }); });
+}
+
+/* ------------------------------------------------------------ ripresa */
+
+const wait = (ms) => new Promise((r) => state.timers.push(setTimeout(r, ms)));
+
+function cancelTake() {
+  state.cancelled = true;
+  state.timers.forEach(clearTimeout);
+  state.timers = [];
+  if (state.recorder?.state === 'recording') state.recorder.stop();
+  show('#countdown', false); show('#recBadge', false); show('#recBar', false);
+  msg('Ripresa annullata');
+  state.takeId = null;
+  setPhase('ready');
+}
+
+async function runTake({ takeId, countdown, duration }) {
+  state.takeId = takeId;
+  state.cancelled = false;
+  msg('');
+  if (countdown > 0) {
+    setPhase('countdown');
+    show('#countdown', true);
+    for (let i = countdown; i > 0; i--) {
+      const n = $('#countNum');
+      n.textContent = i;
+      n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '';
+      navigator.vibrate?.(80);
+      await wait(1000);
+      if (state.cancelled) return;
+    }
+    show('#countdown', false);
+  }
+
+  const chunks = [];
+  const opts = { videoBitsPerSecond: 12_000_000, videoKeyFrameIntervalDuration: 1000 };
+  if (state.mime) opts.mimeType = state.mime;
+  const rec = new MediaRecorder(state.stream, opts);
+  state.recorder = rec;
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  const stopped = new Promise((r) => { rec.onstop = r; });
+  rec.start(1000);
+  setPhase('recording');
+  show('#recBadge', true); show('#recBar', true);
+  const t0 = performance.now();
+  const tick = setInterval(() => {
+    const el = (performance.now() - t0) / 1000;
+    $('#recLeft').textContent = Math.max(0, Math.ceil(duration - el));
+    $('#recFill').style.width = `${Math.min(100, (el / duration) * 100)}%`;
+  }, 100);
+  await wait(duration * 1000);
+  clearInterval(tick);
+  if (rec.state === 'recording') rec.stop();
+  await stopped;
+  show('#recBadge', false); show('#recBar', false);
+  if (state.cancelled) return;
+  navigator.vibrate?.([60, 60, 60]);
+
+  const mime = (rec.mimeType || state.mime || 'video/webm').split(';')[0];
+  const blob = new Blob(chunks, { type: mime });
+  await idb.put('pending', { id: takeId, blob, mime, settings: state.settings, createdAt: Date.now() }).catch(() => {});
+  state.takeId = null;
+  setPhase('ready', { doneTakeId: takeId }); // il telefono è subito pronto per la ripresa successiva
+  flushPending();
+}
+
+/* ------------------------------------------------------------ invio alla regia */
+
+const ackWaiters = new Map();
+const waitAck = (takeId, ms) => new Promise((resolve) => {
+  const t = setTimeout(() => { ackWaiters.delete(takeId); resolve(false); }, ms);
+  ackWaiters.set(takeId, () => { clearTimeout(t); ackWaiters.delete(takeId); resolve(true); });
+});
+
+async function flushPending() {
+  if (state.sending) return;
+  state.sending = true;
+  try {
+    for (;;) {
+      const pending = (await idb.all('pending').catch(() => [])).sort((a, b) => a.createdAt - b.createdAt);
+      updatePendingNote(pending.length);
+      if (!pending.length || !state.regia) break;
+      const item = pending[0];
+      show('#uploadBox', true);
+      $('#uploadFill').style.width = '0%';
+      $('#uploadLabel').textContent = `Invio alla regia… ${pending.length > 1 ? `(${pending.length} in coda)` : ''}`;
+      sendStatus({ sending: item.id, pending: pending.length });
+      const ackP = waitAck(item.id, 120_000);
+      try {
+        await net.sendBlob('raw', item.blob, { takeId: item.id, mime: item.mime, settings: item.settings }, state.regia, (p) => {
+          $('#uploadFill').style.width = `${Math.round(p * 100)}%`;
+          $('#uploadLabel').textContent = `Invio alla regia… ${Math.round(p * 100)}%`;
+        });
+      } catch {
+        $('#uploadLabel').textContent = '⚠️ Collegamento interrotto: riprovo appena la regia torna';
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      $('#uploadLabel').textContent = 'Conferma dalla regia…';
+      if (!(await ackP)) { await new Promise((r) => setTimeout(r, 2000)); continue; }
+    }
+  } finally {
+    state.sending = false;
+    const left = (await idb.all('pending').catch(() => [])).length;
+    show('#uploadBox', left > 0 && !!state.regia);
+    if (!left && state.phase === 'ready') { msg('✅ Video inviato · pronto'); setTimeout(() => { if (state.phase === 'ready') msg(''); }, 3000); }
+    sendStatus({ pending: left });
+  }
+}
+
+function updatePendingNote(n) {
+  $('#pendingNote').textContent = n ? `📦 ${n} video salvati su questo telefono in attesa di invio` : '';
+}
+idb.all('pending').then((p) => updatePendingNote(p.length)).catch(() => {});
+
+/* ------------------------------------------------------------ avvio */
+
+async function initBattery() {
+  try {
+    const b = await navigator.getBattery?.();
+    if (!b) return;
+    const upd = () => {
+      state.battery = { level: Math.round(b.level * 100), charging: b.charging };
+      $('#battery').textContent = `🔋 ${state.battery.level}%${b.charging ? '⚡' : ''}`;
+      sendStatus();
+    };
+    b.addEventListener('levelchange', upd); b.addEventListener('chargingchange', upd); upd();
+  } catch { /* iPhone: non disponibile */ }
+}
+
+$('#startBtn').addEventListener('click', async () => {
+  $('#startErr').textContent = '';
+  try {
+    await goFullscreen();
+    try { await screen.orientation?.lock?.('portrait'); } catch { /* solo Android */ }
+    await openCamera();
+    keepAwake();
+    $('#startOverlay').classList.add('hidden');
+    show('#flipBtn', true);
+    setPhase('ready');
+    initBattery();
+    flushPending();
+  } catch (err) {
+    $('#startErr').textContent = err.message || String(err);
+  }
+});
+
+$('#flipBtn').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (state.phase !== 'ready') return;
+  state.facing = state.facing === 'environment' ? 'user' : 'environment';
+  try { await openCamera(); sendStatus(); } catch (err) { msg(err.message); }
+});
+
+async function reviveCamera() {
+  try { await openCamera(); setPhase('ready'); } catch (e) { msg(e.message); }
+}
+document.addEventListener('click', () => {
+  if (state.phase === 'error' && $('#startOverlay').classList.contains('hidden')) reviveCamera();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !state.stream) return;
+  const live = state.stream.getVideoTracks()[0]?.readyState === 'live';
+  if (!live && ['ready', 'error'].includes(state.phase)) reviveCamera();
+});
+setInterval(sendStatus, 10_000); // battito: la regia vede sempre lo stato aggiornato

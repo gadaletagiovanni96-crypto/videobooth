@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>Video Booth · Fotocamera</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/camera.css">
+</head>
+<body>
+  <div class="stage">
+    <video id="preview" autoplay muted playsinline></video>
+    <div class="frame-guide"></div>
+  </div>
+
+  <header class="bar">
+    <span class="conn"><span id="connDot" class="dot"></span> <span id="connText">In attesa della regia…</span></span>
+    <span id="camInfo" class="info"></span>
+    <span id="battery" class="info"></span>
+    <button id="flipBtn" class="flip-btn hidden" type="button">↺ Cambia</button>
+  </header>
+
+  <div id="eventName" class="event-name"></div>
+
+  <div id="countdown" class="countdown hidden"><span id="countNum">3</span></div>
+  <div id="recBadge" class="rec hidden"><span class="rec-dot"></span> REC <span id="recLeft">10</span>s</div>
+  <div id="recBar" class="rec-bar hidden"><div id="recFill"></div></div>
+
+  <div id="uploadBox" class="upload hidden">
+    <div class="upload-label" id="uploadLabel">Invio alla regia…</div>
+    <div class="progress"><div id="uploadFill"></div></div>
+  </div>
+
+  <div id="statusMsg" class="status-msg"></div>
+
+  <div id="startOverlay" class="start-overlay">
+    <div class="start-card">
+      <h1>📸 Fotocamera Booth 360</h1>
+      <p>Metti il telefono in <b>verticale</b> sul braccio e tocca il pulsante.</p>
+      <button id="startBtn" class="big-btn">ATTIVA FOTOCAMERA</button>
+      <p id="startErr" class="err-text"></p>
+      <p id="pendingNote" class="pending-note"></p>
+      <p class="small">Tieni questa pagina aperta: la registrazione parte dalla regia.</p>
+    </div>
+  </div>
+
+  <div id="noRoom" class="no-room hidden">
+    <div>
+      <h1>📷 Collega questo telefono</h1>
+      <p>Sulla <b>regia</b> apri la scheda <b>Dispositivi</b> e inquadra il QR <b>“Telefono fotocamera”</b> con la fotocamera del telefono.</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/camera/main.js"></script>
+</body>
+</html>

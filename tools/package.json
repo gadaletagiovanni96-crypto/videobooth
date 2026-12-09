@@ -1,0 +1,19 @@
+{
+  "name": "videobooth-tools",
+  "private": true,
+  "description": "Strumenti di sviluppo: bundle delle librerie in /vendor, server locale e test. NON servono per usare l'app.",
+  "type": "module",
+  "scripts": {
+    "vendor": "node build-vendor.mjs",
+    "serve": "node serve.mjs",
+    "e2e": "node e2e.mjs"
+  },
+  "devDependencies": {
+    "@mediabunny/aac-encoder": "1.66.5",
+    "esbuild": "0.25.10",
+    "mediabunny": "1.66.5",
+    "qrcode-generator": "2.0.4",
+    "trystero": "0.27.0",
+    "ws": "^8.18.3"
+  }
+}

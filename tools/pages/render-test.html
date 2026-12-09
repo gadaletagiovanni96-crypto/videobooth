@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><body><script type="module">
+import { renderTake, detectCodecs } from '../../js/regia/render.js';
+import { PRESETS } from '../../js/regia/presets.js';
+const get = async (n) => (await fetch('../fixtures/' + n)).blob();
+window.results = [];
+try {
+  window.codecs = await detectCodecs();
+  const [overlay, music] = await Promise.all([get('frame.png'), get('song.mp3')]);
+  for (const src of ['android.webm', 'ios.mp4']) {
+    const raw = await get(src);
+    for (const p of PRESETS) {
+      const t0 = performance.now();
+      try {
+        const r = await renderTake({ raw, preset: p, overlay, music, musicStart: 20 });
+        window.results.push({ src, preset: p.id, ok: true, ms: Math.round(performance.now() - t0), dur: r.duration, srcDur: +r.sourceDuration.toFixed(2), size: r.blob.size, thumb: !!r.thumb });
+        if (p.id === 'classic' || p.id === 'boomerang') window['out_' + src.split('.')[0] + '_' + p.id] = r.blob;
+      } catch (e) { window.results.push({ src, preset: p.id, ok: false, err: String(e.message || e) }); }
+    }
+  }
+} catch (e) { window.fatal = String(e.message || e); }
+window.done = true;
+</script>

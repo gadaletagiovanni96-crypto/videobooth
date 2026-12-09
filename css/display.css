@@ -1,0 +1,34 @@
+body { overflow: hidden; background: var(--display-bg, #0b0b12); transition: background .4s; }
+#screen {
+  position: fixed; inset: 0;
+  display: grid; grid-template-rows: auto 1fr auto;
+  padding: max(4vh, env(safe-area-inset-top)) 6vw max(3vh, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(80vmax 60vmax at 50% 110%, color-mix(in srgb, var(--display-accent, #ff3d7f) 35%, transparent), transparent 70%),
+    radial-gradient(60vmax 40vmax at 50% -10%, #ffffff10, transparent 70%);
+  text-align: center;
+  user-select: none; -webkit-user-select: none;
+}
+.brand { display: flex; justify-content: center; min-height: 8vh; }
+.brand img { max-height: 14vh; max-width: 70vw; object-fit: contain; filter: drop-shadow(0 6px 24px #0007); }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5vh; }
+h1 { margin: 0; font-size: clamp(28px, 6vmin, 72px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; }
+.qr-card {
+  background: #fff; padding: 2.4vmin; border-radius: 3vmin;
+  box-shadow: 0 0 0 1vmin color-mix(in srgb, var(--display-accent, #ff3d7f) 70%, transparent), 0 30px 80px #000a;
+}
+.qr { width: min(62vmin, 560px); aspect-ratio: 1; }
+.qr svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+.no-qr { color: var(--muted); font-size: 2.4vmin; }
+.subtitle { margin: 0; font-size: clamp(18px, 3.2vmin, 40px); color: #fffd; max-width: 80vw; text-wrap: balance; }
+.foot { color: #fff9; font-size: clamp(12px, 1.8vmin, 20px); }
+.cta { display: inline-flex; align-items: center; gap: .6em; }
+.pulse { width: .7em; height: .7em; border-radius: 50%; background: var(--display-accent, #ff3d7f); animation: pulse 1.6s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--display-accent, #ff3d7f) 70%, transparent); } 100% { box-shadow: 0 0 0 1em transparent; } }
+.status { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px; opacity: .55; }
+.tap-hint { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #fff8; background: #0008; padding: 6px 12px; border-radius: 99px; transition: opacity .4s; }
+.tap-hint.gone { opacity: 0; pointer-events: none; }
+@media (orientation: landscape) {
+  .qr { width: min(52vh, 520px); }
+}
+.no-room { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; background: #0b0b12; z-index: 60; }

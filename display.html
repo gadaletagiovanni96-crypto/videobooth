@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0b12">
+  <title>Video Booth · Display</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/display.css">
+</head>
+<body>
+  <main id="screen">
+    <header class="brand"><img id="logo" class="hidden" alt="Logo"></header>
+    <section class="center">
+      <h1 id="eventName">Video Booth 360</h1>
+      <div id="qrCard" class="qr-card hidden"><div id="qr" class="qr"></div></div>
+      <div id="noQr" class="no-qr">In attesa della regia…</div>
+      <p id="subtitle" class="subtitle"></p>
+    </section>
+    <footer class="foot"><span class="cta"><span class="pulse"></span> Inquadra il QR: i video vengono pubblicati pochi minuti dopo la ripresa</span></footer>
+  </main>
+  <div id="status" class="status" title="Collegamento con la regia"><span class="dot"></span></div>
+  <div id="tapHint" class="tap-hint">Tocca lo schermo per lo schermo intero</div>
+  <div id="noRoom" class="no-room hidden"><div><h1>🖥 Collega questo schermo</h1><p>Sulla regia apri <b>Dispositivi</b> e inquadra il QR <b>“Schermo QR ospiti”</b>.</p></div></div>
+  <script type="module" src="js/display/main.js"></script>
+</body>
+</html>

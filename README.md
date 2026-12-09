@@ -1,67 +1,26 @@
-# 🎥 Video Booth 360 – Local-First
+# 🎬 Video Booth 360
 
-Web app locale per gestire un **Video Booth 360** durante eventi live. Un server Node.js gira sul PC dell'operatore; tre interfacce web, sincronizzate in tempo reale via Socket.IO, girano sui dispositivi collegati allo stesso router.
+Video booth 360° che funziona **solo nel browser**: niente app da installare, niente server, niente VPN.
+Serve un **hotspot** a cui collegare tutti i dispositivi.
 
-| Interfaccia | Dispositivo | Funzione |
-|---|---|---|
-| `/dashboard` | PC operatore | eventi, cornici, musica (con **trimmer 15 s stile Instagram**), preset speed ramp, **AVVIA REGISTRAZIONE**, revisione, coda upload |
-| `/camera` | smartphone sul braccio 360 | fotocamera posteriore 9:16 fino a 60 fps, countdown, registrazione e invio automatici |
-| `/display` | iPad | logo, nome evento e QR della cartella Google Drive, sempre acceso |
+- 🎛 **Regia** su tablet o computer: AVVIA, anteprima, Approva/Scarta, coda di caricamento.
+- 📱 **Fotocamera** sul telefono di chiunque (iPhone o Android): si collega inquadrando un QR.
+- 🖥 **Schermo QR** per gli ospiti su un secondo dispositivo, **oppure QR stampato**.
+- ⚡ Speed ramp (Classico, Slow-Mo, Epic, Boomerang), cornice PNG 9:16, musica con **trimmer da 15 s stile Instagram**.
+- ☁️ Caricamento nel **Google Drive dell'animatrice** con il suo account: l'app crea la cartella pubblica da sola,
+  senza chiavi API da generare.
+- 💾 Tutto salvato sul dispositivo: se cade la rete o si chiude una pagina non si perde nessun video.
 
-Il video grezzo viaggia solo in LAN (latenza minima). Il montaggio FFmpeg avviene sul PC. Su Google Drive va solo il video finale approvato, tramite una coda asincrona che tollera internet assente o instabile.
+## Documentazione
 
-## Avvio rapido
+- **[Guida rapida per le animatrici](docs/GUIDA-RAPIDA.md)**: passo passo, dalla preparazione alla fine dell'evento.
+- **[Configurazione iniziale](docs/CONFIGURAZIONE-INIZIALE.md)**: solo per il proprietario, una volta
+  (pubblicazione HTTPS + Client ID Google).
+- **[Architettura](docs/ARCHITETTURA.md)**: come funziona dentro e come provarlo in locale.
 
-Requisiti: **Node.js ≥ 20.12**, **FFmpeg** nel PATH (o `FFMPEG_PATH` in `.env`), **mkcert**.
+## In breve
 
-```bash
-npm install
-```
-
-```bash
-npm run https:setup
-```
-
-```bash
-npm start
-```
-
-Il terminale mostra gli URL LAN, per esempio `https://192.168.8.10:3443/dashboard`. Nella dashboard, tab **Dispositivi**, ci sono i QR per aprire `/camera` e `/display` sui dispositivi e scaricare il certificato.
-
-Per testare la pipeline video senza smartphone:
-
-```bash
-npm run test:pipeline
-```
-
-## Guide
-
-1. **[Architettura e flusso dati](docs/ARCHITECTURE.md)**: struttura delle cartelle, ciclo di vita di una ripresa, eventi Socket.IO, API REST.
-2. **[Pipeline FFmpeg](docs/FFMPEG.md)**: comandi e filtri esatti per normalizzazione, speed ramping, overlay PNG e audio.
-3. **[HTTPS locale con mkcert](docs/SETUP-HTTPS.md)**: certificati, installazione della CA su iOS/Android, firewall.
-4. **[Google Drive API](docs/SETUP-GOOGLE-DRIVE.md)**: OAuth desktop, cartelle pubbliche, coda e risoluzione problemi.
-
-## Flusso operativo durante l'evento
-
-1. **Prima dell'evento**: crea l'evento (nome, logo, link cartella Drive, durata 5–15 s, countdown), carica cornici PNG 9:16 e brani MP3. Per ogni brano scegli il pezzo da 15 s nel trimmer, poi scegli il preset.
-2. **Setup in sala**: router dedicato, PC con IP riservato, `npm start`. Sullo smartphone apri `/camera` e tocca **ATTIVA FOTOCAMERA**. Sull'iPad apri `/display`, tocca per il fullscreen e attiva Accesso Guidato.
-3. **Per ogni ospite**: premi **AVVIA REGISTRAZIONE** (o la barra spaziatrice). Lo smartphone fa il countdown, registra, invia il video e il server lo monta (5–10 s). L'anteprima appare in **Revisione** → **Approva e carica su Drive** oppure **Scarta**.
-4. Gli ospiti inquadrano il QR sull'iPad e trovano i video nella cartella Drive.
-
-Puoi avviare nuove riprese mentre le precedenti sono in montaggio o in upload. Montaggio e caricamento procedono in coda.
-
-## Struttura
-
-```
-server/      backend Express + Socket.IO + servizi (FFmpeg, Drive, code)
-public/      frontend modulare (vanilla ES modules, nessun build step)
-  shared/    socket, wake lock, ui, stile base
-  display/   camera/   dashboard/
-scripts/     setup HTTPS (sh/ps1), autorizzazione Drive, test pipeline
-docs/        guide
-data/        (generata) db.json, asset, video grezzi e montati per evento
-```
-
-## Configurazione
-
-Copia `.env.example` in `.env`. Le opzioni principali sono porte, percorso FFmpeg, qualità x264 (`X264_CRF`, `X264_PRESET`), durata del fade audio e credenziali Google.
+1. Il proprietario pubblica la cartella su GitHub Pages o Netlify e inserisce il Client ID Google in `config.js`.
+2. L'animatrice apre il link sul tablet → **Usa come REGIA** → **Accedi con Google** → **Crea cartella**.
+3. Attiva l'hotspot, collega i dispositivi, inquadra con il telefono il QR **Fotocamera** mostrato dalla regia.
+4. **AVVIA** → anteprima → **Approva** → il video va su Drive e gli ospiti lo trovano dal QR.
