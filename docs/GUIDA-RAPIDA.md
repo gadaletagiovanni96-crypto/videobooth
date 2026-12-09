@@ -110,6 +110,7 @@ La cartella resta nel tuo Drive: puoi condividerne il link anche dopo la festa.
 | **"Manca cartella Drive"** | Scheda **Evento & Drive → Crea cartella**. I video in attesa partono subito dopo. |
 | L'ospite apre il QR ma non vede video | Sono pubblicati solo quelli **approvati** e caricati: guarda la Coda. |
 | Il tuo account Google è aziendale/scolastico e la cartella risulta "Non pubblica" | Apri la cartella su Drive → **Condividi → Chiunque abbia il link**. Oppure usa un account Gmail personale. |
+| Regia su computer con **Opera** (o Brave): il telefono non si collega | Usa **Chrome** o **Edge**. Opera blocca il collegamento diretto tra dispositivi (protezione "WebRTC"). |
 | Dispositivi collegati "via internet" invece che "rete locale" | Funziona lo stesso, solo più lento: controlla che siano tutti sullo stesso hotspot e non sul Wi-Fi del locale. |
 
 **Consumo dati**: tra telefono e regia i video viaggiano sulla rete locale dell'hotspot (gratis).
