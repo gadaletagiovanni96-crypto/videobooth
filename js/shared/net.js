@@ -50,18 +50,40 @@ export function connect({ room, pass }, role) {
   const peerHandlers = new Set();
   const errorHandlers = new Set();
 
+  // più ascoltatori per lo stesso messaggio (Trystero ne accetta uno solo per azione)
+  const handlers = new Map();
+  const on = (name, fn) => {
+    if (!handlers.has(name)) {
+      handlers.set(name, new Set());
+      action(name).onMessage((data, ctx) => handlers.get(name).forEach((h) => { try { h(data, ctx.peerId, ctx); } catch (e) { console.error(e); } }));
+    }
+    handlers.get(name).add(fn);
+  };
+
+  // Presentazione ("hello"): il primo messaggio può andare perso se il canale non è ancora
+  // pronto, quindi lo ripetiamo ogni 2 s finché l'altro dispositivo non si è presentato a sua volta.
+  const roles = new Map(); // peerId → ruolo dichiarato
+  const sendHello = (peerId, reply = false) => action('hello').send({ role, reply }, { target: peerId }).catch(() => {});
+  on('hello', (d, peerId) => {
+    roles.set(peerId, d?.role);
+    if (!d?.reply) sendHello(peerId, true);
+  });
+  const helloTimer = setInterval(() => {
+    for (const p of Object.keys(r.getPeers())) if (!roles.has(p)) sendHello(p);
+  }, 2000);
+
   r.onPeerJoin(({ peerId }) => {
-    action('hello').send({ role }, { target: peerId }).catch(() => {});
+    sendHello(peerId);
     peerHandlers.forEach((fn) => fn(peerId, true));
   });
-  r.onPeerLeave(({ peerId }) => peerHandlers.forEach((fn) => fn(peerId, false)));
+  r.onPeerLeave(({ peerId }) => { roles.delete(peerId); peerHandlers.forEach((fn) => fn(peerId, false)); });
   let lastError = null;
   r.onError((e) => { lastError = e?.message || String(e); console.warn('[p2p]', e); errorHandlers.forEach((fn) => fn(e)); });
 
   return {
     role,
     raw: r,
-    on: (name, fn) => action(name).onMessage((data, ctx) => fn(data, ctx.peerId, ctx)),
+    on,
     onProgress: (name, fn) => action(name).onReceiveProgress((p, ctx) => fn(p, ctx.peerId, ctx.metadata)),
     send: (name, data, peerId = null) => action(name).send(data, peerId ? { target: peerId } : {}),
     sendBlob: (name, blob, metadata, peerId, onProgress) =>
@@ -93,10 +115,11 @@ export function connect({ room, pass }, role) {
         relaysOpen: socks.filter((s) => s.readyState === 1).length,
         relaysTotal: socks.length,
         peers: Object.keys(r.getPeers()).length,
+        roles: Object.keys(r.getPeers()).map((p) => roles.get(p) || '?'),
         online: navigator.onLine,
         lastError,
       };
     },
-    leave: () => r.leave(),
+    leave: () => { clearInterval(helloTimer); r.leave(); },
   };
 }

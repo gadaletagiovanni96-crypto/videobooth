@@ -50,7 +50,10 @@ function setConn() {
   let why = '';
   if (!d.online) why = ' · nessuna rete';
   else if (d.relaysTotal && !d.relaysOpen) why = ' · internet assente o bloccato';
-  else if (d.peers) why = ` · ${d.peers} dispositivo trovato, non è la regia`;
+  else if (d.peers) {
+    const names = { display: 'schermo QR', camera: 'altro telefono', regia: 'regia', '?': 'sconosciuto' };
+    why = ` · trovati: ${d.roles.map((r) => names[r] || r).join(', ')}`;
+  }
   else why = ` · rete ${d.relaysOpen}/${d.relaysTotal}`;
   $('#connText').textContent = `In attesa della regia…${why}`;
 }

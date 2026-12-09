@@ -41,7 +41,7 @@ export function startBooth({ onRaw }) {
   net.on('hello', (d, peerId) => {
     if (!['camera', 'display'].includes(d?.role)) return;
     roles.set(peerId, d.role);
-    if (d.role === 'camera') state.booth.camera = { peerId, state: 'connecting' };
+    if (d.role === 'camera' && state.booth.camera?.peerId !== peerId) state.booth.camera = { peerId, state: 'connecting' };
     refreshPeers();
     pushTo(peerId, true);
   });
