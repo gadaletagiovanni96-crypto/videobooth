@@ -99,7 +99,7 @@ await regia.click('.b-save');
 await regia.waitForTimeout(300);
 if (shots) await regia.screenshot({ path: `${shots}/3-regia-grafica.png`, fullPage: true });
 await regia.click('[data-tab="effects"]');
-await regia.click('[data-preset="classic"]');
+await regia.click('[data-preset="wave"]');
 
 // Durata minima per un test veloce
 await regia.click('[data-tab="event"]');

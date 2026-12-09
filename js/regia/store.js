@@ -35,7 +35,7 @@ export const DEFAULT_EVENT = {
   logoAssetId: null,
   duration: 8,
   countdown: 3,
-  presetId: 'classic',
+  presetId: 'wave',
   overlayAssetId: null,
   musicAssetId: null,
   musicStart: 0,

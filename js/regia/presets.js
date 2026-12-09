@@ -9,6 +9,17 @@
  */
 const PRESETS = [
   {
+    id: 'wave',
+    name: 'Normale ↔ Slow-Mo',
+    description: '1x → Slow-Mo 0.5x → 1x → Slow-Mo 0.5x',
+    segments: [
+      { from: 0.0, to: 0.25, speed: 1 },
+      { from: 0.25, to: 0.5, speed: 0.5 },
+      { from: 0.5, to: 0.75, speed: 1 },
+      { from: 0.75, to: 1.0, speed: 0.5 },
+    ],
+  },
+  {
     id: 'classic',
     name: 'Classico',
     description: '1x → Slow-Mo 0.5x → Fast 2x',
