@@ -38,6 +38,7 @@ if (!roomInfo) {
 }
 
 const net = connect(roomInfo, 'camera');
+window.__vbNet = net; // per i test automatici e la diagnostica da console
 // nuova versione sulla regia: il telefono si aggiorna da solo, ma solo se non sta riprendendo o inviando
 net.onNewerVersion((v) => {
   const tryReload = async () => {
@@ -71,7 +72,29 @@ function setConn() {
 }
 setConn();
 setInterval(setConn, 2000);
-$('#version').textContent = `v${VERSION}`;
+$('#version').textContent = `v${VERSION} · 📋 registro`;
+// tocco sulla versione: condivide il registro del collegamento (da mandare a chi fa assistenza)
+$('#version').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const text = `Registro fotocamera\n${net.logText()}`;
+  try { if (navigator.share) { await navigator.share({ title: 'Registro Video Booth', text }); return; } } catch { /* annullato */ }
+  try { await navigator.clipboard.writeText(text); msg('📋 Registro copiato'); } catch { prompt('Copia il registro:', text); }
+});
+
+// Se la regia manca da più di 20 s (e internet c'è) si rientra nella stanza da zero:
+// risolve i casi in cui il collegamento resta "appeso" dopo un'interruzione.
+let regiaMissingSince = 0;
+setInterval(() => {
+  if (state.regia) { regiaMissingSince = 0; return; }
+  if (!regiaMissingSince) { regiaMissingSince = Date.now(); return; }
+  if (Date.now() - regiaMissingSince > 20000 && net.diag().relaysOpen > 0) {
+    regiaMissingSince = Date.now();
+    net.rejoin('regia assente da 20 s');
+  }
+}, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') setTimeout(() => { if (!state.regia) net.rejoin('pagina tornata in primo piano'); }, 3000);
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 function sendStatus(extra = {}) {

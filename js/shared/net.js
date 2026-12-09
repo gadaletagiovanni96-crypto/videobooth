@@ -54,60 +54,125 @@ export function connect({ room, pass }, role) {
     relayConfig: { urls: relayUrls, redundancy: relayUrls.length },
     ...(cfg.turnServers?.length ? { turnConfig: cfg.turnServers } : {}),
   };
-  const r = joinRoom(config, `vb-${room}`);
-  const actions = new Map();
+  // registro eventi di collegamento (per la diagnostica: "Copia registro")
+  const logBuf = [];
+  const t0 = Date.now();
+  const L = (msg) => {
+    const line = `${new Date().toLocaleTimeString('it-IT')} +${((Date.now() - t0) / 1000).toFixed(0)}s ${msg}`;
+    logBuf.push(line);
+    if (logBuf.length > 300) logBuf.shift();
+  };
+  L(`avvio ${role} v${VERSION} · ${navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160)}`);
+
+  let r = null;
+  let actions = new Map();
   const action = (name) => {
     if (!actions.has(name)) actions.set(name, r.makeAction(name));
     return actions.get(name);
   };
   const peerHandlers = new Set();
   const errorHandlers = new Set();
-
-  // più ascoltatori per lo stesso messaggio (Trystero ne accetta uno solo per azione)
-  const handlers = new Map();
+  const handlers = new Map(); // più ascoltatori per lo stesso messaggio (Trystero ne accetta uno per azione)
+  const progressHandlers = new Map();
+  const bindMessage = (name) => action(name).onMessage((data, ctx) => handlers.get(name)?.forEach((h) => { try { h(data, ctx.peerId, ctx); } catch (e) { console.error(e); } }));
   const on = (name, fn) => {
-    if (!handlers.has(name)) {
-      handlers.set(name, new Set());
-      action(name).onMessage((data, ctx) => handlers.get(name).forEach((h) => { try { h(data, ctx.peerId, ctx); } catch (e) { console.error(e); } }));
-    }
+    if (!handlers.has(name)) { handlers.set(name, new Set()); if (r) bindMessage(name); }
     handlers.get(name).add(fn);
   };
+  const onProgress = (name, fn) => {
+    progressHandlers.set(name, fn);
+    if (r) action(name).onReceiveProgress((p, ctx) => fn(p, ctx.peerId, ctx.metadata));
+  };
+
+  const roles = new Map(); // peerId → ruolo dichiarato
+  const versionHandlers = new Set();
+  let drops = 0;
+  let rejoins = 0;
+  let lastError = null;
+  const sendHello = (peerId, reply = false) => action('hello').send({ role, reply, v: VERSION }, { target: peerId }).catch(() => {});
+
+  /** Entra (o rientra) nella stanza e ricollega tutti gli ascoltatori */
+  function join() {
+    r = joinRoom(config, `vb-${room}`);
+    actions = new Map();
+    for (const name of handlers.keys()) bindMessage(name);
+    for (const [name, fn] of progressHandlers) action(name).onReceiveProgress((p, ctx) => fn(p, ctx.peerId, ctx.metadata));
+    r.onPeerJoin(({ peerId }) => {
+      L(`dispositivo entrato ${peerId.slice(0, 6)}`);
+      watchIce(peerId);
+      sendHello(peerId);
+      peerHandlers.forEach((fn) => fn(peerId, true));
+    });
+    r.onPeerLeave(({ peerId }) => {
+      drops++;
+      L(`dispositivo uscito ${peerId.slice(0, 6)} (${roles.get(peerId) || '?'})`);
+      roles.delete(peerId);
+      peerHandlers.forEach((fn) => fn(peerId, false));
+    });
+    r.onError((e) => { lastError = e?.message || String(e); L(`errore: ${lastError}`); console.warn('[p2p]', e); errorHandlers.forEach((fn) => fn(e)); });
+  }
+
+  function watchIce(peerId) {
+    const pc = r.getPeers()[peerId]?.connection;
+    if (!pc || pc.__vbWatched) return;
+    pc.__vbWatched = true;
+    const f = () => L(`ICE ${peerId.slice(0, 6)}: ${pc.iceConnectionState}/${pc.connectionState}`);
+    pc.addEventListener('iceconnectionstatechange', f);
+    pc.addEventListener('connectionstatechange', f);
+  }
 
   // Presentazione ("hello"): il primo messaggio può andare perso se il canale non è ancora
   // pronto, quindi lo ripetiamo ogni 2 s finché l'altro dispositivo non si è presentato a sua volta.
-  const roles = new Map(); // peerId → ruolo dichiarato
-  const sendHello = (peerId, reply = false) => action('hello').send({ role, reply, v: VERSION }, { target: peerId }).catch(() => {});
-  const versionHandlers = new Set();
   on('hello', (d, peerId) => {
+    if (!roles.has(peerId)) L(`presentato ${peerId.slice(0, 6)} = ${d?.role} v${d?.v || '?'}`);
     roles.set(peerId, d?.role);
     if (!d?.reply) sendHello(peerId, true);
     // un altro dispositivo ha una versione più nuova dell'app: avvisa la pagina
     if (d?.v && String(d.v).localeCompare(VERSION, undefined, { numeric: true }) > 0) versionHandlers.forEach((fn) => fn(d.v));
   });
+  on('ka', () => {});
+  join();
+
   // ogni 2 s: ripete il saluto a chi non ha risposto e manda un piccolo "battito" a tutti,
   // così Wi-Fi e hotspot non mettono in pausa il collegamento per inattività
+  let lastRelays = -1;
   const helloTimer = setInterval(() => {
     for (const p of Object.keys(r.getPeers())) {
       if (!roles.has(p)) sendHello(p);
       else action('ka').send(1, { target: p }).catch(() => {});
     }
+    let open = 0;
+    try { open = Object.values(getRelaySockets() || {}).filter((x) => x.readyState === 1).length; } catch { /* */ }
+    if (open !== lastRelays) { L(`server di collegamento aperti: ${open}`); lastRelays = open; }
   }, 2000);
-  on('ka', () => {});
-  let drops = 0;
+  document.addEventListener('visibilitychange', () => L(`pagina ${document.visibilityState === 'visible' ? 'in primo piano' : 'in secondo piano / schermo spento'}`));
+  addEventListener('online', () => L('rete: online'));
+  addEventListener('offline', () => L('rete: offline'));
 
-  r.onPeerJoin(({ peerId }) => {
-    sendHello(peerId);
-    peerHandlers.forEach((fn) => fn(peerId, true));
-  });
-  r.onPeerLeave(({ peerId }) => { drops++; roles.delete(peerId); peerHandlers.forEach((fn) => fn(peerId, false)); });
-  let lastError = null;
-  r.onError((e) => { lastError = e?.message || String(e); console.warn('[p2p]', e); errorHandlers.forEach((fn) => fn(e)); });
+  /** Esce e rientra nella stanza: riparte da zero la ricerca degli altri dispositivi */
+  let rejoining = false;
+  async function rejoin(reason) {
+    if (rejoining) return;
+    rejoining = true;
+    rejoins++;
+    L(`riconnessione forzata: ${reason}`);
+    const old = r;
+    for (const p of Object.keys(old.getPeers())) { roles.delete(p); peerHandlers.forEach((fn) => fn(p, false)); }
+    try { await old.leave(); } catch { /* */ }
+    await new Promise((res) => setTimeout(res, 1500)); // lascia chiudere del tutto la stanza precedente
+    roles.clear();
+    join();
+    rejoining = false;
+  }
 
   return {
     role,
-    raw: r,
+    get raw() { return r; },
     on,
-    onProgress: (name, fn) => action(name).onReceiveProgress((p, ctx) => fn(p, ctx.peerId, ctx.metadata)),
+    onProgress,
+    rejoin,
+    logText: () => logBuf.join('\n'),
+    log: L,
     send: (name, data, peerId = null) => action(name).send(data, peerId ? { target: peerId } : {}),
     sendBlob: (name, blob, metadata, peerId, onProgress) =>
       action(name).send(blob, { target: peerId, metadata, onProgress: (p) => onProgress?.(p) }),
@@ -144,6 +209,7 @@ export function connect({ room, pass }, role) {
         online: navigator.onLine,
         lastError,
         drops,
+        rejoins,
       };
     },
     leave: () => { clearInterval(helloTimer); r.leave(); },

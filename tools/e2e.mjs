@@ -157,6 +157,16 @@ await regia.click('[data-tab="queue"]');
 if (shots) await regia.screenshot({ path: `${shots}/7-regia-coda.png`, fullPage: true });
 if (shots) await disp.screenshot({ path: `${shots}/8-schermo.png` });
 
+// Il telefono rientra nella stanza (come dopo una caduta): deve ricollegarsi da solo
+await regia.click('[data-tab="live"]');
+await cam.evaluate(() => window.__vbNet.rejoin('test'));
+const tRe = Date.now();
+await cam.waitForFunction(() => document.querySelector('#connText').textContent.includes('Regia collegata'), null, { timeout: 40000 });
+await regia.waitForSelector('#startBtn:not([disabled])', { timeout: 40000 });
+await cam.waitForFunction(() => /riconnessione forzata[\s\S]*presentato .* = regia/.test(window.__vbNet.logText()), null, { timeout: 40000 });
+log(`riconnessione dopo rejoin del telefono: ${((Date.now() - tRe) / 1000).toFixed(1)}s`);
+log('registro telefono (ultime righe):\n   ' + (await cam.evaluate(() => window.__vbNet.logText())).split('\n').slice(-6).join('\n   '));
+
 // La regia si chiude durante una ripresa: il telefono tiene il video e lo reinvia alla riapertura
 await regia.click('[data-tab="live"]');
 await regia.waitForSelector('#startBtn:not([disabled])', { timeout: 20000 });

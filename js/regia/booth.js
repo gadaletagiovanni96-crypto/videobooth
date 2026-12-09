@@ -37,7 +37,9 @@ export function startBooth({ onRaw }) {
   roles.clear();
   state.booth = { camera: null, displays: [], phase: 'online' };
   net = connect(state.room, 'regia');
+  window.__vbNet = net; // per i test automatici e la diagnostica da console
   net.onNewerVersion((v) => { state.booth.newVersion = v; emit(); });
+  startWatchdog();
 
   net.on('hello', (d, peerId) => {
     if (!['camera', 'display'].includes(d?.role)) return;
@@ -176,6 +178,28 @@ async function storeRaw(takeId, blob, mime, settings, peerId) {
     return false;
   }
 }
+
+/* Se il telefono (già visto in precedenza) manca da più di 25 s, la regia rientra nella stanza da zero */
+let watchdog = null;
+let cameraSeen = false;
+let cameraMissingSince = 0;
+function startWatchdog() {
+  clearInterval(watchdog);
+  watchdog = setInterval(() => {
+    if (state.booth.camera && !state.booth.camera.lost) { cameraSeen = true; cameraMissingSince = 0; return; }
+    if (!cameraSeen) return;
+    if (!cameraMissingSince) { cameraMissingSince = Date.now(); return; }
+    if (Date.now() - cameraMissingSince > 25000 && net.diag().relaysOpen > 0 && !isBusy()) {
+      cameraMissingSince = Date.now();
+      net.rejoin('telefono assente da 25 s');
+    }
+  }, 5000);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && net && cameraSeen) setTimeout(() => { if (!state.booth.camera) net.rejoin('regia tornata in primo piano'); }, 3000);
+});
+
+export const logText = () => net?.logText() || '';
 
 /** AVVIA: countdown + registrazione sul telefono */
 export async function startTake() {

@@ -5,7 +5,7 @@ import { roomLink } from '../shared/net.js';
 import { persistStorage } from '../shared/idb.js';
 import cfg from '../shared/config.js';
 import { state, subscribe, activeEvent, newRoom, createEvent, addAsset, assetById, updateAsset } from './store.js';
-import { connectionType, diagText, diag } from './booth.js';
+import { connectionType, diagText, diag, logText } from './booth.js';
 import { detectCodecs } from './render.js';
 import { folderSupported } from './backup.js';
 
@@ -53,6 +53,11 @@ export function initDevicesPanel({ onNewRoom }) {
     location.reload();
   });
 
+  $('#copyLogBtn').addEventListener('click', async () => {
+    const text = `Registro regia\n${logText()}`;
+    try { if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Registro Video Booth', text }); return; } } catch { /* */ }
+    try { await navigator.clipboard.writeText(text); toast('Registro copiato: incollalo nella chat di assistenza', 'ok'); } catch { prompt('Copia il registro:', text); }
+  });
   $('#exportBtn').addEventListener('click', exportEvent);
   $('#importInput').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -82,7 +87,7 @@ async function renderConn() {
   const cam = state.booth.camera;
   const camType = cam ? await connectionType(cam.peerId) : null;
   const d = diag();
-  const dropsTxt = d?.drops ? `<br><span class="hint">Interruzioni dall'avvio: ${d.drops}</span>` : '';
+  const dropsTxt = d?.drops || d?.rejoins ? `<br><span class="hint">Interruzioni dall'avvio: ${d.drops} · riconnessioni: ${d.rejoins}</span>` : '';
   $('#devCamera').innerHTML = cam ? `<span class="dot ${cam.lost ? 'warn' : 'ok'}"></span> ${cam.lost ? 'Riconnessione…' : 'Collegato'}${cam.label ? ` · ${esc(cam.label)}` : ''}${camType ? `<br>${CONN[camType]}` : ''}${dropsTxt}` : `<span class="dot err"></span> Non collegato<br><span class="hint">${esc(diagText())}</span>`;
   const n = state.booth.displays.length;
   const dType = n ? await connectionType(state.booth.displays[0]) : null;
