@@ -1,6 +1,7 @@
 html, body { background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; }
 .stage { position: fixed; inset: 0; display: grid; place-items: center; }
-#preview { width: 100vw; height: 100vh; object-fit: cover; background: #000; }
+/* contain: si vede esattamente l'inquadratura registrata (nessun ritaglio extra in anteprima) */
+#preview { width: 100vw; height: 100vh; object-fit: contain; background: #000; }
 .frame-guide { position: absolute; aspect-ratio: 9/16; height: 100vh; max-width: 100vw; border: 2px dashed #ffffff30; pointer-events: none; }
 .bar {
   position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
@@ -33,3 +34,5 @@ html, body { background: #000; overflow: hidden; overscroll-behavior: none; touc
 .no-room { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; background: #000; z-index: 60; }
 .pending-note { color: #fde68a; font-size: 14px; margin-top: 10px; }
 .flip-btn { margin-left: auto; background: #0008; border: 1px solid #fff3; color: #fff; border-radius: 99px; padding: 4px 10px; font-size: 13px; }
+
+#zoomBtn:not(.hidden) + #flipBtn { margin-left: 6px; }

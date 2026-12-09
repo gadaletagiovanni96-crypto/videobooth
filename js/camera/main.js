@@ -122,10 +122,10 @@ function pickMime() {
 async function openCamera() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Questo browser non supporta la fotocamera. Usa Safari (iPhone) o Chrome (Android).');
   state.stream?.getTracks().forEach((t) => t.stop());
-  const base = {
-    width: { ideal: 1080 }, height: { ideal: 1920 }, aspectRatio: { ideal: 9 / 16 },
-    frameRate: { ideal: 60, max: 60 },
-  };
+  // Dimensioni "da sensore" (orizzontali) e NESSUN vincolo di proporzione: il telefono in verticale
+  // restituisce da solo un'immagine 1080×1920. Chiedere 9:16 fa ritagliare al browser una striscia
+  // dal centro del sensore orizzontale → immagine molto zoomata.
+  const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, max: 60 } };
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: { exact: state.facing } } });
@@ -134,21 +134,57 @@ async function openCamera() {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: state.facing } });
   }
   const track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities?.() || {};
   try {
-    const caps = track.getCapabilities?.() || {};
     const maxFps = Math.min(60, caps.frameRate?.max || 30);
-    await track.applyConstraints({ ...base, frameRate: { ideal: maxFps, min: Math.min(24, maxFps) } });
+    if (maxFps > (track.getSettings().frameRate || 0)) await track.applyConstraints({ ...base, frameRate: { ideal: maxFps } });
   } catch { /* si tiene quanto ottenuto */ }
+  // zoom: 1× di partenza; se il telefono ha il grandangolo (0.5×) compare il pulsante
+  state.zoomCaps = caps.zoom && caps.zoom.max > caps.zoom.min ? caps.zoom : null;
+  if (state.zoomCaps) await setZoom(state.zoom ?? Math.max(state.zoomCaps.min, Math.min(1, state.zoomCaps.max)), track);
+  $('#zoomBtn').classList.toggle('hidden', !(state.zoomCaps && state.zoomCaps.min < 1));
+
   state.stream = stream;
-  $('#preview').srcObject = stream;
-  $('#preview').style.transform = state.facing === 'user' ? 'scaleX(-1)' : '';
+  const video = $('#preview');
+  video.srcObject = stream;
+  video.style.transform = state.facing === 'user' ? 'scaleX(-1)' : '';
+  // dimensioni reali dell'immagine (già ruotata), non quelle del sensore
+  await new Promise((r) => { if (video.videoWidth) r(); else { video.onloadedmetadata = r; setTimeout(r, 2000); } });
   const s = track.getSettings();
+  const w = video.videoWidth || s.width;
+  const h = video.videoHeight || s.height;
   state.mime = pickMime();
-  state.settings = { width: s.width, height: s.height, fps: Math.round(s.frameRate || 0), mime: state.mime };
-  $('#camInfo').textContent = `${s.width}×${s.height} · ${Math.round(s.frameRate || 0)}fps`;
-  msg(s.width > s.height ? '⚠️ Immagine orizzontale: blocca la rotazione in verticale' : '');
+  state.settings = { width: w, height: h, fps: Math.round(s.frameRate || 0), mime: state.mime, zoom: state.zoom ?? null };
+  $('#camInfo').textContent = `${w}×${h} · ${Math.round(s.frameRate || 0)}fps`;
+  msg(w > h ? '⚠️ Immagine orizzontale: tieni il telefono in verticale (blocca la rotazione)' : '');
   track.addEventListener('ended', () => { msg('⚠️ Fotocamera interrotta: tocca lo schermo per riattivarla'); setPhase('error', { error: 'Fotocamera interrotta' }); });
 }
+
+async function setZoom(z, track = state.stream?.getVideoTracks()[0]) {
+  if (!state.zoomCaps || !track) return;
+  const v = Math.max(state.zoomCaps.min, Math.min(state.zoomCaps.max, z));
+  try { await track.applyConstraints({ advanced: [{ zoom: v }] }); state.zoom = v; } catch { /* non supportato */ }
+  $('#zoomBtn').textContent = v < 1 ? '1×' : '0.5×';
+  if (state.settings) state.settings.zoom = v;
+}
+
+$('#zoomBtn').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (state.phase !== 'ready') return;
+  await setZoom((state.zoom ?? 1) < 1 ? 1 : state.zoomCaps.min);
+  sendStatus();
+});
+
+// se il telefono viene ruotato, ricalcola dimensioni e avviso
+addEventListener('resize', () => {
+  const v = $('#preview');
+  if (!state.stream || !v.videoWidth) return;
+  setTimeout(() => {
+    $('#camInfo').textContent = `${v.videoWidth}×${v.videoHeight} · ${state.settings?.fps || ''}fps`;
+    if (state.settings) Object.assign(state.settings, { width: v.videoWidth, height: v.videoHeight });
+    if (state.phase === 'ready') msg(v.videoWidth > v.videoHeight ? '⚠️ Immagine orizzontale: tieni il telefono in verticale (blocca la rotazione)' : '');
+  }, 500);
+});
 
 /* ------------------------------------------------------------ ripresa */
 
