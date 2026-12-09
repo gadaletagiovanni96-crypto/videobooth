@@ -84,15 +84,22 @@ export function connect({ room, pass }, role) {
     // un altro dispositivo ha una versione più nuova dell'app: avvisa la pagina
     if (d?.v && d.v > VERSION) versionHandlers.forEach((fn) => fn(d.v));
   });
+  // ogni 2 s: ripete il saluto a chi non ha risposto e manda un piccolo "battito" a tutti,
+  // così Wi-Fi e hotspot non mettono in pausa il collegamento per inattività
   const helloTimer = setInterval(() => {
-    for (const p of Object.keys(r.getPeers())) if (!roles.has(p)) sendHello(p);
+    for (const p of Object.keys(r.getPeers())) {
+      if (!roles.has(p)) sendHello(p);
+      else action('ka').send(1, { target: p }).catch(() => {});
+    }
   }, 2000);
+  on('ka', () => {});
+  let drops = 0;
 
   r.onPeerJoin(({ peerId }) => {
     sendHello(peerId);
     peerHandlers.forEach((fn) => fn(peerId, true));
   });
-  r.onPeerLeave(({ peerId }) => { roles.delete(peerId); peerHandlers.forEach((fn) => fn(peerId, false)); });
+  r.onPeerLeave(({ peerId }) => { drops++; roles.delete(peerId); peerHandlers.forEach((fn) => fn(peerId, false)); });
   let lastError = null;
   r.onError((e) => { lastError = e?.message || String(e); console.warn('[p2p]', e); errorHandlers.forEach((fn) => fn(e)); });
 
@@ -136,6 +143,7 @@ export function connect({ room, pass }, role) {
         roles: Object.keys(r.getPeers()).map((p) => roles.get(p) || '?'),
         online: navigator.onLine,
         lastError,
+        drops,
       };
     },
     leave: () => { clearInterval(helloTimer); r.leave(); },

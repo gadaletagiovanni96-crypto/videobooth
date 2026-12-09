@@ -5,7 +5,7 @@ import { roomLink } from '../shared/net.js';
 import { persistStorage } from '../shared/idb.js';
 import cfg from '../shared/config.js';
 import { state, subscribe, activeEvent, newRoom, createEvent, addAsset, assetById } from './store.js';
-import { connectionType, diagText } from './booth.js';
+import { connectionType, diagText, diag } from './booth.js';
 import { detectCodecs } from './render.js';
 import { folderSupported } from './backup.js';
 
@@ -81,7 +81,9 @@ const CONN = { lan: '📶 rete locale (veloce)', internet: '🌐 via internet (p
 async function renderConn() {
   const cam = state.booth.camera;
   const camType = cam ? await connectionType(cam.peerId) : null;
-  $('#devCamera').innerHTML = cam ? `<span class="dot ok"></span> Collegato${cam.label ? ` · ${esc(cam.label)}` : ''}${camType ? `<br>${CONN[camType]}` : ''}` : `<span class="dot err"></span> Non collegato<br><span class="hint">${esc(diagText())}</span>`;
+  const d = diag();
+  const dropsTxt = d?.drops ? `<br><span class="hint">Interruzioni dall'avvio: ${d.drops}</span>` : '';
+  $('#devCamera').innerHTML = cam ? `<span class="dot ${cam.lost ? 'warn' : 'ok'}"></span> ${cam.lost ? 'Riconnessione…' : 'Collegato'}${cam.label ? ` · ${esc(cam.label)}` : ''}${camType ? `<br>${CONN[camType]}` : ''}${dropsTxt}` : `<span class="dot err"></span> Non collegato<br><span class="hint">${esc(diagText())}</span>`;
   const n = state.booth.displays.length;
   const dType = n ? await connectionType(state.booth.displays[0]) : null;
   $('#devDisplay').innerHTML = n ? `<span class="dot ok"></span> ${n} schermo${n > 1 ? 'i' : ''} collegat${n > 1 ? 'i' : 'o'}${dType ? `<br>${CONN[dType]}` : ''}` : '<span class="dot err"></span> Nessuno (facoltativo)';

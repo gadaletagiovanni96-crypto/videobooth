@@ -25,7 +25,7 @@ export const isBusy = () => state.takes.some((t) => ['starting', 'countdown', 'r
 function refreshPeers() {
   const cams = [...roles].filter(([, r]) => r === 'camera').map(([p]) => p);
   const cam = state.booth.camera;
-  if (cam && !cams.includes(cam.peerId)) state.booth.camera = null;
+  if (cam && !cam.lost && !cams.includes(cam.peerId)) state.booth.camera = null;
   if (!state.booth.camera && cams.length) state.booth.camera = { peerId: cams[cams.length - 1], state: 'connecting' };
   state.booth.displays = [...roles].filter(([, r]) => r === 'display').map(([p]) => p);
   emit();
@@ -48,22 +48,40 @@ export function startBooth({ onRaw }) {
   });
 
   net.onPeer((peerId, joined) => {
-    if (joined) return;
+    if (joined) {
+      if (state.booth.camera?.peerId === peerId && state.booth.camera.lost) { state.booth.camera.lost = false; emit(); }
+      return;
+    }
     const wasCam = roles.get(peerId) === 'camera';
-    roles.delete(peerId);
     if (wasCam && state.booth.camera?.peerId === peerId) {
+      // breve interruzione: aspettiamo 8 s prima di considerare il telefono scollegato
+      state.booth.camera.lost = true;
+      emit();
+      setTimeout(() => {
+        if (net.peers().includes(peerId) || state.booth.camera?.peerId !== peerId) return;
+        roles.delete(peerId);
+        dropCamera(peerId);
+        refreshPeers();
+      }, 8000);
+      return;
+    }
+    roles.delete(peerId);
+    refreshPeers();
+  });
+
+  function dropCamera(peerId) {
+    if (state.booth.camera?.peerId === peerId) {
       state.booth.camera = null;
       // la ripresa in corso verrà reinviata dal telefono quando si ricollega
       for (const t of state.takes) if (['starting', 'countdown', 'recording', 'sending', 'receiving'].includes(t.status)) {
         patchTake(t.id, { status: t.status === 'starting' ? 'failed' : 'waiting', error: 'Telefono scollegato: il video verrà inviato appena torna online' });
       }
     }
-    refreshPeers();
-  });
+  }
 
   net.on('status', (s, peerId) => {
     roles.set(peerId, 'camera');
-    state.booth.camera = { ...state.booth.camera, ...s, peerId, lastSeen: Date.now() };
+    state.booth.camera = { ...state.booth.camera, ...s, peerId, lastSeen: Date.now(), lost: false };
     const t = takeById(s.takeId || s.doneTakeId);
     if (t && ['starting', 'countdown', 'recording'].includes(t.status)) {
       if (s.state === 'countdown' || s.state === 'recording') liveTake(t.id, { status: s.state, recStartedAt: s.state === 'recording' ? (t.recStartedAt || Date.now()) : null });
@@ -73,36 +91,90 @@ export function startBooth({ onRaw }) {
     emit();
   });
 
+  /* ---- ricezione del video a pezzi (riprende da dove si era interrotto) ---- */
+  net.on('raw-begin', (m, peerId) => {
+    if (!m?.takeId) return;
+    const t = takeById(m.takeId);
+    if (t?.raw) { net.send('raw-ack', { takeId: m.takeId }, peerId).catch(() => {}); return; } // già ricevuto
+    let inc = incoming.get(m.takeId);
+    if (!inc || inc.total !== m.total) {
+      inc = { total: m.total, size: m.size, mime: m.mime, settings: m.settings, chunks: new Array(m.total), got: 0, t0: Date.now(), bytes: 0 };
+      incoming.set(m.takeId, inc);
+    }
+    inc.t0 = Date.now(); inc.bytes = 0;
+    const missing = [];
+    for (let i = 0; i < inc.total; i++) if (!inc.chunks[i]) missing.push(i);
+    net.send('raw-have', { takeId: m.takeId, missing }, peerId).catch(() => {});
+    if (t) liveTake(t.id, { status: 'receiving', transfer: inc.got / inc.total, speed: 0 });
+    if (!missing.length) finishRaw(m.takeId, peerId);
+  });
+
+  net.on('raw-chunk', (data, peerId, ctx) => {
+    const { takeId, i } = ctx.metadata || {};
+    const inc = incoming.get(takeId);
+    if (!inc || i == null) return;
+    if (!inc.chunks[i]) {
+      const bytes = data instanceof Blob ? data : new Blob([data]);
+      inc.chunks[i] = bytes;
+      inc.got++;
+      inc.bytes += bytes.size;
+    }
+    net.send('chunk-ack', { takeId, i }, peerId).catch(() => {});
+    const t = takeById(takeId);
+    const secs = (Date.now() - inc.t0) / 1000;
+    if (t && !t.raw) liveTake(t.id, { status: 'receiving', transfer: inc.got / inc.total, speed: secs > 0.5 ? inc.bytes / secs : 0 });
+    if (inc.got === inc.total) finishRaw(takeId, peerId);
+  });
+
+  // compatibilità: versione precedente del telefono (invio in un unico blocco)
   net.onProgress('raw', (p, peerId, meta) => {
     if (!meta?.takeId) return;
     const t = takeById(meta.takeId);
     if (t && !t.raw) liveTake(t.id, { status: 'receiving', transfer: p });
   });
-
   net.on('raw', async (data, peerId, ctx) => {
     const meta = ctx.metadata || {};
     if (!meta.takeId) return;
     const blob = data instanceof Blob ? data : new Blob([data], { type: meta.mime || 'video/mp4' });
-    let t = takeById(meta.takeId);
-    if (t?.raw) { net.send('raw-ack', { takeId: meta.takeId }, peerId).catch(() => {}); return; } // doppione
-    if (!t) {
-      // video registrato mentre la regia era chiusa/scollegata
-      const ev = activeEvent();
-      t = { id: meta.takeId, eventId: ev.id, number: nextTakeNumber(ev.id), createdAt: Date.now() };
-    }
-    try {
-      await saveTake({
-        ...t, status: 'received', raw: blob, rawMime: blob.type || meta.mime, settings: meta.settings || null,
-        transfer: 1, error: null, receivedAt: Date.now(),
-      });
-      await net.send('raw-ack', { takeId: meta.takeId }, peerId);
-      onRawCb(takeById(meta.takeId));
-    } catch (err) {
-      await patchTake(meta.takeId, { status: 'failed', error: `Spazio insufficiente sul dispositivo regia? ${err.message}` });
-    }
+    await storeRaw(meta.takeId, blob, meta.mime, meta.settings, peerId);
   });
 
   return net;
+}
+
+const incoming = new Map(); // takeId → pezzi ricevuti finora
+const finishing = new Set();
+
+async function finishRaw(takeId, peerId) {
+  const inc = incoming.get(takeId);
+  if (!inc || finishing.has(takeId)) return;
+  finishing.add(takeId);
+  try {
+    const blob = new Blob(inc.chunks, { type: inc.mime || 'video/mp4' });
+    if (await storeRaw(takeId, blob, inc.mime, inc.settings, peerId)) incoming.delete(takeId);
+  } finally { finishing.delete(takeId); }
+}
+
+async function storeRaw(takeId, blob, mime, settings, peerId) {
+  let t = takeById(takeId);
+  if (t?.raw) { net.send('raw-ack', { takeId }, peerId).catch(() => {}); return true; } // doppione
+  if (!t) {
+    // video registrato mentre la regia era chiusa/scollegata
+    const ev = activeEvent();
+    t = { id: takeId, eventId: ev.id, number: nextTakeNumber(ev.id), createdAt: Date.now() };
+  }
+  try {
+    await saveTake({
+      ...t, status: 'received', raw: blob, rawMime: blob.type || mime, settings: settings || null,
+      transfer: 1, error: null, receivedAt: Date.now(),
+    });
+    net.send('raw-ack', { takeId }, peerId).catch(() => {}); // se si perde, il telefono richiede e riceve di nuovo la conferma
+    onRawCb(takeById(takeId));
+    return true;
+  } catch (err) {
+    await patchTake(takeId, { status: 'failed', error: `Spazio insufficiente sul dispositivo regia? ${err.message}` });
+    return false;
+  }
 }
 
 /** AVVIA: countdown + registrazione sul telefono */

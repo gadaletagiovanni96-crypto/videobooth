@@ -114,7 +114,7 @@ function render() {
   // --- telefono
   const camState = cam?.state || null;
   $('#camDot').className = `dot ${!cam ? 'err' : camState === 'ready' || busy ? 'ok' : 'warn'}`;
-  $('#camState').textContent = cam ? (CAM_STATES[camState] || camState) : 'Nessun telefono collegato';
+  $('#camState').textContent = cam ? (cam.lost ? '⚠️ Collegamento interrotto, riconnessione…' : CAM_STATES[camState] || camState) : 'Nessun telefono collegato';
   const meta = [];
   if (cam?.label) meta.push(cam.label);
   if (cam?.settings?.width) meta.push(`${cam.settings.width}×${cam.settings.height} · ${cam.settings.fps}fps`);
@@ -188,7 +188,7 @@ function renderPipeline(t) {
       break;
     }
     case 'sending': label = 'Il telefono sta inviando il video…'; pct = 0; break;
-    case 'receiving': label = 'Ricezione video dal telefono'; pct = t.transfer || 0; break;
+    case 'receiving': label = `Ricezione video dal telefono${t.speed ? ` · ${(t.speed / 1e6).toFixed(1)} MB/s` : ''}`; pct = t.transfer || 0; break;
     case 'waiting': label = 'In attesa che il telefono si ricolleghi'; break;
     case 'received': label = 'In coda per il montaggio'; pct = 0; break;
     case 'rendering': label = 'Montaggio (effetto, cornice, musica)'; pct = t.progress || 0; break;

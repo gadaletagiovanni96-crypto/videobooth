@@ -94,8 +94,14 @@ net.on('hello', (data, peerId) => {
   sendStatus();
   flushPending();
 });
+// una breve interruzione (pochi secondi) non viene mostrata come "scollegato"
+let regiaLostTimer = null;
 net.onPeer((peerId, joined) => {
-  if (!joined && peerId === state.regia) { state.regia = null; setConn(); }
+  if (joined && peerId === state.regia) { clearTimeout(regiaLostTimer); return; }
+  if (!joined && peerId === state.regia) {
+    clearTimeout(regiaLostTimer);
+    regiaLostTimer = setTimeout(() => { if (!net.peers().includes(peerId)) { state.regia = null; setConn(); } }, 8000);
+  }
 });
 net.on('config', (c) => { $('#eventName').textContent = c ? `${c.eventName} · ${c.duration}s` : ''; });
 
@@ -112,6 +118,7 @@ net.on('cmd', (cmd, peerId) => {
 });
 
 net.on('raw-ack', async ({ takeId }) => {
+  haveWaiters.get(takeId)?.([]); // la regia lo aveva già: niente da inviare
   await idb.del('pending', takeId).catch(() => {});
   ackWaiters.get(takeId)?.();
 });
@@ -238,7 +245,7 @@ async function runTake({ takeId, countdown, duration }) {
   }
 
   const chunks = [];
-  const opts = { videoBitsPerSecond: 12_000_000, videoKeyFrameIntervalDuration: 1000 };
+  const opts = { videoBitsPerSecond: 8_000_000, videoKeyFrameIntervalDuration: 1000 };
   if (state.mime) opts.mimeType = state.mime;
   const rec = new MediaRecorder(state.stream, opts);
   state.recorder = rec;
@@ -271,6 +278,72 @@ async function runTake({ takeId, countdown, duration }) {
 
 /* ------------------------------------------------------------ invio alla regia */
 
+/* Invio a pezzi da 256 KB con conferma di ogni pezzo: se il collegamento cade,
+   alla riconnessione la regia dice quali pezzi le mancano e si riparte da lì. */
+// pochi dati in viaggio alla volta: un canale intasato fa cadere il collegamento
+const CHUNK = 128 * 1024;
+const WINDOW = 4; // pezzi in viaggio contemporaneamente
+const haveWaiters = new Map();
+let xfer = null;
+net.on('raw-have', (m) => haveWaiters.get(m?.takeId)?.(m.missing || []));
+net.on('chunk-ack', (m) => { if (xfer && m?.takeId === xfer.takeId) xfer.ack(m.i); });
+
+async function sendRaw(item, onProgress) {
+  const peer = state.regia;
+  const total = Math.max(1, Math.ceil(item.blob.size / CHUNK));
+  const missing = await new Promise((resolve, reject) => {
+    const t = setTimeout(() => { haveWaiters.delete(item.id); reject(new Error('La regia non risponde')); }, 15000);
+    haveWaiters.set(item.id, (m) => { clearTimeout(t); haveWaiters.delete(item.id); resolve(m); });
+    net.send('raw-begin', { takeId: item.id, total, size: item.blob.size, mime: item.mime, settings: item.settings }, peer)
+      .catch((e) => { clearTimeout(t); haveWaiters.delete(item.id); reject(e); });
+  });
+  let done = total - missing.length;
+  const t0 = Date.now();
+  let sentBytes = 0;
+  onProgress(done / total, 0);
+  if (!missing.length) return;
+  await new Promise((resolve, reject) => {
+    const queue = [...missing];
+    const acked = new Set();
+    let inflight = 0;
+    let lastAck = Date.now();
+    let over = false;
+    const finish = (err) => {
+      if (over) return;
+      over = true;
+      clearInterval(watch);
+      xfer = null;
+      err ? reject(err) : resolve();
+    };
+    const watch = setInterval(() => {
+      if (state.regia !== peer) finish(new Error('Regia scollegata'));
+      else if (Date.now() - lastAck > 20000) finish(new Error('Nessuna conferma dalla regia'));
+    }, 1000);
+    const pump = () => {
+      while (!over && inflight < WINDOW && queue.length) {
+        const i = queue.shift();
+        inflight++;
+        const part = item.blob.slice(i * CHUNK, (i + 1) * CHUNK);
+        sentBytes += part.size;
+        net.sendBlob('raw-chunk', part, { takeId: item.id, i }, peer).catch(() => finish(new Error('Invio interrotto')));
+      }
+    };
+    xfer = {
+      takeId: item.id,
+      ack(i) {
+        if (over || acked.has(i)) return;
+        acked.add(i);
+        inflight--;
+        done++;
+        lastAck = Date.now();
+        onProgress(done / total, sentBytes / Math.max(0.5, (Date.now() - t0) / 1000));
+        if (done >= total) finish(); else pump();
+      },
+    };
+    pump();
+  });
+}
+
 const ackWaiters = new Map();
 const waitAck = (takeId, ms) => new Promise((resolve) => {
   const t = setTimeout(() => { ackWaiters.delete(takeId); resolve(false); }, ms);
@@ -292,12 +365,12 @@ async function flushPending() {
       sendStatus({ sending: item.id, pending: pending.length });
       const ackP = waitAck(item.id, 120_000);
       try {
-        await net.sendBlob('raw', item.blob, { takeId: item.id, mime: item.mime, settings: item.settings }, state.regia, (p) => {
+        await sendRaw(item, (p, bps) => {
           $('#uploadFill').style.width = `${Math.round(p * 100)}%`;
-          $('#uploadLabel').textContent = `Invio alla regia… ${Math.round(p * 100)}%`;
+          $('#uploadLabel').textContent = `Invio alla regia… ${Math.round(p * 100)}%${bps ? ` · ${(bps / 1e6).toFixed(1)} MB/s` : ''}`;
         });
       } catch {
-        $('#uploadLabel').textContent = '⚠️ Collegamento interrotto: riprovo appena la regia torna';
+        $('#uploadLabel').textContent = '⚠️ Collegamento interrotto: riprendo da dove ero appena la regia torna';
         await new Promise((r) => setTimeout(r, 3000));
         continue;
       }
@@ -368,7 +441,7 @@ document.addEventListener('visibilitychange', () => {
   const live = state.stream.getVideoTracks()[0]?.readyState === 'live';
   if (!live && ['ready', 'error'].includes(state.phase)) reviveCamera();
 });
-setInterval(sendStatus, 10_000); // battito: la regia vede sempre lo stato aggiornato
+setInterval(sendStatus, 3000); // battito: la regia vede sempre lo stato aggiornato
 
 // dopo un aggiornamento automatico riattiva da sola la fotocamera (se il browser lo consente)
 try {
