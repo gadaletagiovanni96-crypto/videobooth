@@ -6,7 +6,7 @@
  *  - i video non ancora confermati dalla regia restano salvati sul telefono e
  *    vengono reinviati automaticamente alla riconnessione
  */
-import { connect, parseRoomHash } from '../shared/net.js';
+import { connect, parseRoomHash, reloadForVersion } from '../shared/net.js';
 import { keepAwake, goFullscreen } from '../shared/wakelock.js';
 import { idb } from '../shared/idb.js';
 import { $ } from '../shared/ui.js';
@@ -38,6 +38,18 @@ if (!roomInfo) {
 }
 
 const net = connect(roomInfo, 'camera');
+// nuova versione sulla regia: il telefono si aggiorna da solo, ma solo se non sta riprendendo o inviando
+net.onNewerVersion((v) => {
+  const tryReload = async () => {
+    const pending = (await idb.all('pending').catch(() => [])).length;
+    if (['idle', 'ready', 'error'].includes(state.phase) && !state.sending && !pending) {
+      if (state.stream) try { sessionStorage.setItem('vb-autostart', '1'); } catch { /* */ }
+      reloadForVersion(v);
+    }
+    else setTimeout(tryReload, 5000);
+  };
+  tryReload();
+});
 
 /* ------------------------------------------------------------ regia */
 
@@ -357,3 +369,8 @@ document.addEventListener('visibilitychange', () => {
   if (!live && ['ready', 'error'].includes(state.phase)) reviveCamera();
 });
 setInterval(sendStatus, 10_000); // battito: la regia vede sempre lo stato aggiornato
+
+// dopo un aggiornamento automatico riattiva da sola la fotocamera (se il browser lo consente)
+try {
+  if (sessionStorage.getItem('vb-autostart')) { sessionStorage.removeItem('vb-autostart'); $('#startBtn').click(); }
+} catch { /* */ }

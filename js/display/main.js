@@ -4,7 +4,8 @@
  * in tempo reale. L'ultima configurazione resta salvata: se la regia si scollega il QR
  * rimane visibile.
  */
-import { connect, parseRoomHash } from '../shared/net.js';
+import { connect, parseRoomHash, reloadForVersion } from '../shared/net.js';
+import { VERSION } from '../shared/version.js';
 import { keepAwake, goFullscreen } from '../shared/wakelock.js';
 import { qrSvg } from '../shared/qr.js';
 import { $ } from '../shared/ui.js';
@@ -41,12 +42,16 @@ if (!roomInfo) {
   setDot();
   net.on('hello', (d, peerId) => { if (d?.role === 'regia') { regia = peerId; setDot(); } });
   net.onPeer((peerId, joined) => { if (!joined && peerId === regia) { regia = null; setDot(); } });
-  net.on('display', (d) => {
+  net.onNewerVersion(reloadForVersion); // si aggiorna da solo quando la regia ha una versione nuova
+  net.on('display', (d, peerId) => {
+    regia = peerId; setDot(); // solo la regia invia questi dati
     render(d);
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch { /* spazio */ }
   });
 }
 
 keepAwake();
+$('#status').title = `Collegamento con la regia · v${VERSION}`;
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('click', () => { goFullscreen(); $('#tapHint').classList.add('gone'); });
 setTimeout(() => $('#tapHint').classList.add('gone'), 15000);

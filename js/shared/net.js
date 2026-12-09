@@ -7,6 +7,7 @@
  */
 import { joinRoom, getRelaySockets } from '../../vendor/p2p.js';
 import cfg, { testMode } from './config.js';
+import { VERSION } from './version.js';
 
 /** Link della stanza: <pagina>#<roomId>.<password> */
 export function parseRoomHash() {
@@ -63,10 +64,13 @@ export function connect({ room, pass }, role) {
   // Presentazione ("hello"): il primo messaggio può andare perso se il canale non è ancora
   // pronto, quindi lo ripetiamo ogni 2 s finché l'altro dispositivo non si è presentato a sua volta.
   const roles = new Map(); // peerId → ruolo dichiarato
-  const sendHello = (peerId, reply = false) => action('hello').send({ role, reply }, { target: peerId }).catch(() => {});
+  const sendHello = (peerId, reply = false) => action('hello').send({ role, reply, v: VERSION }, { target: peerId }).catch(() => {});
+  const versionHandlers = new Set();
   on('hello', (d, peerId) => {
     roles.set(peerId, d?.role);
     if (!d?.reply) sendHello(peerId, true);
+    // un altro dispositivo ha una versione più nuova dell'app: avvisa la pagina
+    if (d?.v && d.v > VERSION) versionHandlers.forEach((fn) => fn(d.v));
   });
   const helloTimer = setInterval(() => {
     for (const p of Object.keys(r.getPeers())) if (!roles.has(p)) sendHello(p);
@@ -89,6 +93,8 @@ export function connect({ room, pass }, role) {
     sendBlob: (name, blob, metadata, peerId, onProgress) =>
       action(name).send(blob, { target: peerId, metadata, onProgress: (p) => onProgress?.(p) }),
     onPeer: (fn) => peerHandlers.add(fn),
+    /** fn(versione) quando un dispositivo collegato usa una versione più recente dell'app */
+    onNewerVersion: (fn) => versionHandlers.add(fn),
     onError: (fn) => errorHandlers.add(fn),
     peers: () => Object.keys(r.getPeers()),
     /** 'lan' (diretta sulla rete locale), 'internet', 'relay' (TURN) oppure null */
@@ -122,4 +128,14 @@ export function connect({ room, pass }, role) {
     },
     leave: () => { clearInterval(helloTimer); r.leave(); },
   };
+}
+
+/** Ricarica la pagina per prendere la nuova versione (al massimo una volta per versione) */
+export function reloadForVersion(v) {
+  try {
+    if (sessionStorage.getItem('vb-reloaded-for') === v) return false;
+    sessionStorage.setItem('vb-reloaded-for', v);
+  } catch { return false; }
+  location.reload();
+  return true;
 }

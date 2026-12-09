@@ -50,6 +50,7 @@ function renderTop() {
 
   const needAuth = c.auth > 0 || (auth.everSignedIn && !auth.signedIn && !!ev.drive);
   $('#authBanner').classList.toggle('hidden', !google.configured() || !needAuth);
+  $('#updateBanner').classList.toggle('hidden', !state.booth.newVersion || state.takes.some((t) => ['countdown', 'recording', 'receiving', 'rendering'].includes(t.status)));
   $('#backupBanner').classList.toggle('hidden', !(backupState.name && backupState.needsPermission));
   renderChecklist(ev, cam, auth);
 }

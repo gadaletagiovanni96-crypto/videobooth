@@ -37,6 +37,7 @@ export function startBooth({ onRaw }) {
   roles.clear();
   state.booth = { camera: null, displays: [], phase: 'online' };
   net = connect(state.room, 'regia');
+  net.onNewerVersion((v) => { state.booth.newVersion = v; emit(); });
 
   net.on('hello', (d, peerId) => {
     if (!['camera', 'display'].includes(d?.role)) return;
