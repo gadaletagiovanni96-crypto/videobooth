@@ -10,6 +10,7 @@ import { kickRender } from './renderQueue.js';
 import { initUploads, uploadCounts } from './uploads.js';
 import { initBackup, backupState, regrant } from './backup.js';
 import * as google from './google.js';
+import { VERSION } from '../shared/version.js';
 import { initLive } from './live.js';
 import { initEventPanel } from './eventPanel.js';
 import { initAssetsPanel } from './assetsPanel.js';
@@ -99,6 +100,7 @@ async function boot() {
   addEventListener('online', renderTop);
   addEventListener('offline', renderTop);
   renderTop();
+  $('.brand .muted').textContent = `Regia · v${VERSION}`;
 
   document.addEventListener('click', (e) => {
     const g = e.target.closest('[data-goto]');

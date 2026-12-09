@@ -38,7 +38,7 @@ export function connect({ room, pass }, role) {
     password: pass,
     identity: 'none', // ogni scheda è un dispositivo distinto
     maxReceiveBytes: 400 * 1024 * 1024, // video grezzi fino a 400 MB
-    ...(cfg.relayUrls?.length ? { relayConfig: { urls: cfg.relayUrls, redundancy: Math.min(3, cfg.relayUrls.length) } } : {}),
+    ...(cfg.relayUrls?.length ? { relayConfig: { urls: cfg.relayUrls, redundancy: cfg.relayUrls.length } } : {}),
     ...(cfg.turnServers?.length ? { turnConfig: cfg.turnServers } : {}),
   };
   const r = joinRoom(config, `vb-${room}`);

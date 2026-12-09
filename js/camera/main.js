@@ -10,6 +10,7 @@ import { connect, parseRoomHash } from '../shared/net.js';
 import { keepAwake, goFullscreen } from '../shared/wakelock.js';
 import { idb } from '../shared/idb.js';
 import { $ } from '../shared/ui.js';
+import { VERSION } from '../shared/version.js';
 
 const roomInfo = parseRoomHash();
 const state = {
@@ -55,6 +56,8 @@ function setConn() {
 }
 setConn();
 setInterval(setConn, 2000);
+$('#version').textContent = `v${VERSION}`;
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 function sendStatus(extra = {}) {
   if (!state.regia) return;

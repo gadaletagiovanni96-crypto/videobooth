@@ -14,8 +14,16 @@ export default {
   googleApiKey: '',
   googleProjectNumber: '',
 
-  // Facoltativo: relay Nostr per far trovare i dispositivi tra loro. Vuoto = relay pubblici predefiniti.
-  relayUrls: [],
+  // Relay Nostr pubblici usati per far "trovare" i dispositivi tra loro (pochi messaggi cifrati,
+  // nessun video passa da qui). Relay grandi e stabili; basta che almeno uno funzioni.
+  relayUrls: [
+    'wss://relay.damus.io',
+    'wss://nos.lol',
+    'wss://relay.primal.net',
+    'wss://relay.snort.social',
+    'wss://relay.nostr.net',
+    'wss://nostr.mom',
+  ],
 
   // Facoltativo: server TURN se telefono e regia non riescono a collegarsi direttamente
   // es. [{ urls: 'turn:global.relay.metered.ca:80', username: '…', credential: '…' }]

@@ -36,3 +36,4 @@ html, body { background: #000; overflow: hidden; overscroll-behavior: none; touc
 .flip-btn { margin-left: auto; background: #0008; border: 1px solid #fff3; color: #fff; border-radius: 99px; padding: 4px 10px; font-size: 13px; }
 
 #zoomBtn:not(.hidden) + #flipBtn { margin-left: 6px; }
+.version { position: fixed; right: 8px; bottom: max(6px, env(safe-area-inset-bottom)); font-size: 10px; color: #fff6; z-index: 6; }
