@@ -33,13 +33,25 @@ export function randomId(len = 10) {
  *  on(name, fn)  /  send(name, data, peerId?)  /  sendBlob(blob, meta, peerId, onProgress)
  *  onPeer(fn(peerId, joined))  /  peers()  /  connectionType(peerId)
  */
+// Relay usati se config.js non ne indica (o se il browser ha in memoria un config.js vecchio):
+// tutti i dispositivi DEVONO usare la stessa lista, altrimenti non si trovano.
+const DEFAULT_RELAYS = [
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://relay.snort.social',
+  'wss://relay.nostr.net',
+  'wss://nostr.mom',
+];
+
 export function connect({ room, pass }, role) {
+  const relayUrls = cfg.relayUrls?.length ? cfg.relayUrls : DEFAULT_RELAYS;
   const config = {
     appId: cfg.appId,
     password: pass,
     identity: 'none', // ogni scheda è un dispositivo distinto
     maxReceiveBytes: 400 * 1024 * 1024, // video grezzi fino a 400 MB
-    ...(cfg.relayUrls?.length ? { relayConfig: { urls: cfg.relayUrls, redundancy: cfg.relayUrls.length } } : {}),
+    relayConfig: { urls: relayUrls, redundancy: relayUrls.length },
     ...(cfg.turnServers?.length ? { turnConfig: cfg.turnServers } : {}),
   };
   const r = joinRoom(config, `vb-${room}`);
