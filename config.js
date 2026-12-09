@@ -8,7 +8,7 @@ export default {
   appId: 'videobooth360.gadaleta',
 
   // Google OAuth "ID client" di tipo "Applicazione web" (termina con .apps.googleusercontent.com)
-  googleClientId: '',
+  googleClientId: '1054187965568-ddp9lqsdpdnk8jshl6jljm8jlb17p0lg.apps.googleusercontent.com',
 
   // Facoltativi: servono solo per il pulsante "Scegli una cartella Drive esistente" (Google Picker)
   googleApiKey: '',
