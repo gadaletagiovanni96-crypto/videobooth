@@ -1,6 +1,6 @@
 /** Pannelli Grafica & Musica (con trimmer 15s stile Instagram) ed Effetti */
-import { $, esc, toast, blobUrl, fmtSec } from '../shared/ui.js';
-import { state, subscribe, activeEvent, updateEvent, addAsset, deleteAsset, assetById } from './store.js';
+import { $, $$, esc, toast, blobUrl, fmtSec } from '../shared/ui.js';
+import { state, subscribe, activeEvent, updateEvent, addAsset, deleteAsset, assetById, updateAsset } from './store.js';
 import { mountTrimmer } from './trimmer.js';
 import { PRESETS, byId, estimateDuration } from './presets.js';
 
@@ -42,11 +42,24 @@ export function initAssetsPanel() {
   $('#musicList').addEventListener('click', async (e) => {
     const del = e.target.closest('[data-del]');
     if (del) { e.stopPropagation(); if (confirm('Eliminare questo brano?')) await deleteAsset(del.dataset.del); return; }
+    const rot = e.target.closest('[data-rot]');
+    if (rot) { e.stopPropagation(); await updateAsset(rot.dataset.rot, { inRotation: rot.checked }); return; }
     const b = e.target.closest('[data-id]');
     if (!b) return;
     const ev = activeEvent();
     const id = b.dataset.id || null;
-    if (id !== ev.musicAssetId) await updateEvent(ev.id, { musicAssetId: id, musicStart: 0 });
+    const a = assetById(id);
+    if (id !== ev.musicAssetId) await updateEvent(ev.id, { musicAssetId: id, musicStart: a?.start ?? 0 });
+  });
+  $('#musicMode').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (!b) return;
+    const ev = activeEvent();
+    const random = b.dataset.mode === 'random';
+    const patch = { musicRandom: random };
+    if (random && !ev.musicAssetId) patch.musicAssetId = state.assets.find((a) => a.kind === 'music')?.id || null;
+    await updateEvent(ev.id, patch);
+    if (random && state.assets.filter((a) => a.kind === 'music').length < 2) toast('Carica almeno 2 brani per alternarli', '', 5000);
   });
   $('#presetGrid').addEventListener('click', (e) => {
     const b = e.target.closest('[data-preset]');
@@ -86,9 +99,14 @@ function render() {
     + overlays.map((a) => `<button class="asset ${ev.overlayAssetId === a.id ? 'sel' : ''}" data-id="${a.id}">
         <img src="${blobUrl(a.blob)}" alt=""><span class="name">${esc(a.name)}</span><span class="del" data-del="${a.id}">✕</span></button>`).join('');
 
-  $('#musicList').innerHTML = `<div class="audio-item ${!ev.musicAssetId ? 'sel' : ''}" data-id="">🔇 Nessuna musica (video muto)</div>`
-    + music.map((a) => `<div class="audio-item ${ev.musicAssetId === a.id ? 'sel' : ''}" data-id="${a.id}">🎵 ${esc(a.name)}
-        <span class="meta">${a.duration ? fmtSec(a.duration) : ''}${ev.musicAssetId === a.id ? ` · da ${fmtSec(ev.musicStart)}` : ''}</span>
+  const random = !!ev.musicRandom;
+  $$('#musicMode button').forEach((b) => b.classList.toggle('active', (b.dataset.mode === 'random') === random));
+  $('#randomHint').classList.toggle('hidden', !random);
+  const startOf = (a) => a.start ?? (ev.musicAssetId === a.id ? ev.musicStart : 0) ?? 0;
+  $('#musicList').innerHTML = (random ? '' : `<div class="audio-item ${!ev.musicAssetId ? 'sel' : ''}" data-id="">🔇 Nessuna musica (video muto)</div>`)
+    + music.map((a) => `<div class="audio-item ${ev.musicAssetId === a.id ? 'sel' : ''} ${random && a.inRotation === false ? 'off' : ''}" data-id="${a.id}">
+        ${random ? `<input type="checkbox" class="rot" data-rot="${a.id}" ${a.inRotation !== false ? 'checked' : ''} title="In rotazione">` : '🎵'} ${esc(a.name)}
+        <span class="meta">${a.duration ? fmtSec(a.duration) : ''}${random || ev.musicAssetId === a.id ? ` · da ${fmtSec(startOf(a))}` : ''}</span>
         <span class="del" data-del="${a.id}">✕</span></div>`).join('');
 
   // trimmer: rimontato solo se cambia brano/evento (così non si interrompe l'ascolto)
@@ -102,8 +120,9 @@ function render() {
     if (sel) {
       const evId = ev.id;
       trimmer = mountTrimmer($('#trimmer'), {
-        asset: sel, start: ev.musicStart || 0, videoDuration: vDur,
-        onSave: (start) => updateEvent(evId, { musicStart: start }),
+        asset: sel, start: sel.start ?? ev.musicStart ?? 0, videoDuration: vDur,
+        // ogni brano ricorda il suo pezzo (serve per la musica casuale)
+        onSave: async (start) => { await updateAsset(sel.id, { start }); await updateEvent(evId, { musicStart: start }); },
       });
     }
   } else trimmer?.setVideoDuration(vDur);

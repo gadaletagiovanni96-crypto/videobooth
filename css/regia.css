@@ -204,3 +204,10 @@ table.queue { width: 100%; border-collapse: collapse; font-size: 13px; }
 /* evidenzia il riquadro raggiunto con "Vai" */
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent), 0 0 30px color-mix(in srgb, var(--accent) 50%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* selettore a due opzioni (musica fissa / casuale) */
+.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 10px; flex-wrap: wrap; }
+.seg button { background: none; border: 0; padding: 8px 12px; border-radius: 9px; color: var(--muted); font-weight: 600; }
+.seg button.active { background: var(--accent-2); color: #fff; }
+.audio-item .rot { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.audio-item.off { opacity: .55; }

@@ -24,17 +24,39 @@ export function kickRender() {
   })();
 }
 
+/* ---- musica: brano fisso oppure casuale tra quelli in rotazione (nessuna ripetizione finché non sono usciti tutti) ---- */
+export const musicPool = () => state.assets.filter((a) => a.kind === 'music' && a.inRotation !== false);
+
+function pickMusic(take, ev) {
+  if (take.musicAssetId !== undefined) return assetById(take.musicAssetId); // rifacimento: stesso brano
+  if (!ev.musicRandom) return assetById(ev.musicAssetId);
+  const pool = musicPool();
+  if (!pool.length) return null;
+  // brani usati nelle ultime riprese (dallo storico salvato: vale anche dopo un riavvio della regia)
+  const recent = state.takes
+    .filter((t) => t.eventId === ev.id && t.id !== take.id && t.musicAssetId)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, pool.length - 1)
+    .map((t) => t.musicAssetId);
+  const fresh = pool.filter((a) => !recent.includes(a.id));
+  const from = fresh.length ? fresh : pool;
+  return from[Math.floor(Math.random() * from.length)];
+}
+
+/** Punto di inizio scelto nel trimmer per quel brano */
+const musicStartOf = (music, ev) => (music ? music.start ?? (music.id === ev.musicAssetId ? ev.musicStart : 0) ?? 0 : 0);
+
 async function renderOne(id) {
   const take = takeById(id);
   const ev = state.events.find((e) => e.id === take.eventId) || activeEvent();
   const overlay = assetById(ev.overlayAssetId);
-  const music = assetById(ev.musicAssetId);
+  const music = pickMusic(take, ev);
   const preset = byId(take.presetId || ev.presetId);
-  await patchTake(id, { status: 'rendering', progress: 0, error: null, presetId: preset.id });
+  await patchTake(id, { status: 'rendering', progress: 0, error: null, presetId: preset.id, musicAssetId: music?.id || null, musicName: music?.name || null });
   backupTake(takeById(id), 'raw');
   try {
     const out = await renderTake({
-      raw: take.raw, preset, overlay: overlay?.blob || null, music: music?.blob || null, musicStart: ev.musicStart || 0,
+      raw: take.raw, preset, overlay: overlay?.blob || null, music: music?.blob || null, musicStart: musicStartOf(music, ev),
       onProgress: (p) => liveTake(id, { progress: p }),
     });
     const auto = !!ev.autoApprove;
@@ -61,7 +83,7 @@ export async function discardTake(id) {
 }
 
 /** Rifà il montaggio (es. dopo aver cambiato effetto o musica) */
-export async function rerender(id, presetId = null) {
-  await patchTake(id, { status: 'received', presetId, final: null, upload: null });
+export async function rerender(id, presetId = null, { newMusic = false } = {}) {
+  await patchTake(id, { status: 'received', presetId, final: null, upload: null, ...(newMusic ? { musicAssetId: undefined } : {}) });
   kickRender();
 }

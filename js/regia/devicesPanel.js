@@ -4,7 +4,7 @@ import { qrSvg } from '../shared/qr.js';
 import { roomLink } from '../shared/net.js';
 import { persistStorage } from '../shared/idb.js';
 import cfg from '../shared/config.js';
-import { state, subscribe, activeEvent, newRoom, createEvent, addAsset, assetById } from './store.js';
+import { state, subscribe, activeEvent, newRoom, createEvent, addAsset, assetById, updateAsset } from './store.js';
 import { connectionType, diagText, diag } from './booth.js';
 import { detectCodecs } from './render.js';
 import { folderSupported } from './backup.js';
@@ -106,11 +106,12 @@ async function renderCompat() {
 
 async function exportEvent() {
   const ev = activeEvent();
-  const ids = [ev.overlayAssetId, ev.musicAssetId, ev.logoAssetId].filter(Boolean);
+  const ids = [...new Set([ev.overlayAssetId, ev.musicAssetId, ev.logoAssetId,
+    ...(ev.musicRandom ? state.assets.filter((a) => a.kind === 'music' && a.inRotation !== false).map((a) => a.id) : [])].filter(Boolean))];
   const assets = [];
   for (const id of ids) {
     const a = assetById(id);
-    if (a) assets.push({ id: a.id, kind: a.kind, name: a.name, duration: a.duration, data: await blobToDataUrl(a.blob) });
+    if (a) assets.push({ id: a.id, kind: a.kind, name: a.name, duration: a.duration, start: a.start, inRotation: a.inRotation, data: await blobToDataUrl(a.blob) });
   }
   const { id, createdAt, drive, ...data } = ev;
   const json = JSON.stringify({ app: 'videobooth', version: 1, event: data, assets });
@@ -124,6 +125,7 @@ async function importEvent(file) {
   for (const a of j.assets || []) {
     const blob = await (await fetch(a.data)).blob();
     const added = await addAsset({ kind: a.kind, name: a.name, blob, duration: a.duration });
+    if (a.start != null || a.inRotation === false) await updateAsset(added.id, { start: a.start, inRotation: a.inRotation });
     map[a.id] = added.id;
   }
   const ev = await createEvent({

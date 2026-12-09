@@ -39,6 +39,9 @@ Il telefono della fotocamera può essere **quello di chiunque**, iPhone o Androi
    - **Carica brano**: compare la forma d'onda. **Trascinala** a destra o a sinistra finché il riquadro bianco
      (15 secondi) contiene il pezzo che vuoi. Ascolta con **▶ Ascolta** e conferma con **✔ Usa questo pezzo**.
      La linea tratteggiata indica dove finirà il video.
+   - **🔀 Casuale a ogni video**: carica più brani e ogni video ne avrà uno a caso tra quelli spuntati, senza
+     ripetizioni finché non sono usciti tutti. Tocca ogni brano per sceglierne il pezzo da 15 secondi: ognuno ricorda il suo.
+     In anteprima puoi toccare **🔀 Rifai con un'altra canzone**.
 5. Scheda **⚡ Effetti**: scegli l'effetto (Classico, Slow-Mo, Epic Ramp, Boomerang, Nessun effetto).
    Sotto ogni effetto vedi quanto durerà il video finale.
 

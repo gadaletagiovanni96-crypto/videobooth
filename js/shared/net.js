@@ -82,7 +82,7 @@ export function connect({ room, pass }, role) {
     roles.set(peerId, d?.role);
     if (!d?.reply) sendHello(peerId, true);
     // un altro dispositivo ha una versione più nuova dell'app: avvisa la pagina
-    if (d?.v && d.v > VERSION) versionHandlers.forEach((fn) => fn(d.v));
+    if (d?.v && String(d.v).localeCompare(VERSION, undefined, { numeric: true }) > 0) versionHandlers.forEach((fn) => fn(d.v));
   });
   // ogni 2 s: ripete il saluto a chi non ha risposto e manda un piccolo "battito" a tutti,
   // così Wi-Fi e hotspot non mettono in pausa il collegamento per inattività

@@ -98,6 +98,12 @@ await regia.click('.b-fwd');
 await regia.click('.b-save');
 await regia.waitForTimeout(300);
 if (shots) await regia.screenshot({ path: `${shots}/3-regia-grafica.png`, fullPage: true });
+// seconda canzone + modalità casuale
+await regia.setInputFiles('#musicInput', path.join(here, 'fixtures/song.mp3'));
+await regia.waitForTimeout(500);
+await regia.click('#musicMode [data-mode="random"]');
+await regia.waitForTimeout(300);
+if (shots) await regia.screenshot({ path: `${shots}/3b-regia-musica-casuale.png`, fullPage: true });
 await regia.click('[data-tab="effects"]');
 await regia.click('[data-preset="wave"]');
 
@@ -166,6 +172,9 @@ await regia2.goto(`${BASE}regia.html${q}`);
 await regia2.click('#unlockBtn');
 const s2 = await waitState(regia2, (s) => s.takes.filter((t) => ['review', 'failed'].includes(t.status)).length >= 1 && s.takes.length >= 2, 120000);
 log('dopo la riapertura:', s2.takes.map((t) => `${t.status}/${t.upload?.state || '-'}`).join(', '));
+const songs = await regia2.evaluate(async () => (await import('./js/regia/store.js')).state.takes.map((t) => t.musicAssetId));
+log('canzoni usate:', songs.join(', '));
+if (new Set(songs).size < 2) fail('la musica casuale ha ripetuto lo stesso brano');
 const left = await cam.evaluate(async () => (await (await import('./js/shared/idb.js')).idb.all('pending')).length);
 log('video ancora in attesa sul telefono:', left);
 if (left !== 0) fail('il telefono non ha svuotato la coda');

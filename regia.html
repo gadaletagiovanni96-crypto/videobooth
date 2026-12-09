@@ -96,6 +96,7 @@
               <select id="rerenderPreset"></select>
               <button class="btn" id="rerenderBtn" disabled>↻ Rifai</button>
             </div>
+            <button class="btn hidden" id="otherSongBtn">🔀 Rifai con un'altra canzone</button>
             <button class="btn ghost" id="downloadBtn" disabled>⬇ Scarica sul dispositivo</button>
             <div class="review-strip" id="reviewStrip"></div>
           </div>
@@ -192,6 +193,12 @@
       <div class="card">
         <div class="card-head"><h2>Musica</h2><span class="muted">MP3, M4A o WAV · sostituisce l'audio</span></div>
         <div class="upload-row"><label class="btn small">＋ Carica brano<input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></label></div>
+        <div class="seg" id="musicMode">
+          <button type="button" data-mode="fixed">🎵 Un brano fisso</button>
+          <button type="button" data-mode="random">🔀 Casuale a ogni video</button>
+        </div>
+        <p class="hint hidden" id="randomHint">Ogni video avrà una canzone scelta a caso tra quelle spuntate, senza ripetizioni finché non sono uscite tutte.
+          Tocca un brano per scegliere il suo pezzo da 15 secondi: ognuno ricorda il suo.</p>
         <div class="audio-list" id="musicList"></div>
         <div class="trimmer hidden" id="trimmer"></div>
       </div>

@@ -49,6 +49,10 @@ export function initLive() {
     const t = reviewTarget();
     if (t?.raw) { await rerender(t.id, $('#rerenderPreset').value); toast('Rifaccio il montaggio…'); }
   });
+  $('#otherSongBtn').addEventListener('click', async () => {
+    const t = reviewTarget();
+    if (t?.raw) { await rerender(t.id, t.presetId, { newMusic: true }); toast('Rifaccio il montaggio con un\'altra canzone…'); }
+  });
   $('#downloadBtn').addEventListener('click', () => { const t = reviewTarget(); if (t) downloadTake(t); });
   $('#reviewStrip').addEventListener('click', (e) => { const b = e.target.closest('[data-take]'); if (b) select(b.dataset.take); });
 
@@ -129,7 +133,7 @@ function render() {
   $('#startBtn').disabled = !ready;
   $('#startBtn').classList.toggle('busy', busy);
   $('#startLabel').textContent = busy ? 'IN CORSO…' : 'AVVIA';
-  $('#startSub').textContent = `${ev.duration}s · countdown ${ev.countdown}s · ${preset.name}`;
+  $('#startSub').textContent = `${ev.duration}s · countdown ${ev.countdown}s · ${preset.name}${ev.musicRandom ? ' · 🔀 musica casuale' : ''}`;
 
   // --- avanzamento
   const t = currentTake();
@@ -156,10 +160,12 @@ function render() {
   $('#discardBtn').disabled = !isReview;
   $('#rerenderBtn').disabled = !rt?.raw || rt.status === 'rendering';
   $('#downloadBtn').disabled = !rt?.final;
+  $('#otherSongBtn').classList.toggle('hidden', !(ev.musicRandom && rt?.raw && isReview));
   if (rt) $('#rerenderPreset').value = rt.presetId || ev.presetId;
   $('#reviewInfo').innerHTML = rt
     ? `<b>Video #${rt.number}</b> · ${fmtTime(new Date(rt.createdAt).toISOString())}<br>
        ${esc(byId(rt.presetId).name)} · ${rt.outDuration ? rt.outDuration.toFixed(1) : '–'}s
+       ${rt.musicName ? `<br>🎵 ${esc(rt.musicName)}` : ''}
        ${rt.status === 'approved' ? '<br>✔ Approvato' : ''}${rt.status === 'discarded' ? '<br>✖ Scartato' : ''}`
     : '<span class="muted">Nessun video da rivedere.</span>';
   $('#reviewStrip').innerHTML = list.map((x) => `<button class="thumb ${x.id === rt?.id ? 'sel' : ''}" data-take="${x.id}" style="background-image:url(${x.thumb ? blobUrl(x.thumb) : ''})"><span class="tag">#${x.number}</span></button>`).join('');

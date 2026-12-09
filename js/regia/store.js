@@ -39,6 +39,7 @@ export const DEFAULT_EVENT = {
   overlayAssetId: null,
   musicAssetId: null,
   musicStart: 0,
+  musicRandom: false, // true = brano casuale tra quelli "in rotazione" a ogni ripresa
   autoApprove: false,
   drive: null, // { folderId, url, name, account }
   qrUrl: '',
@@ -113,6 +114,16 @@ export async function addAsset({ kind, name, blob, duration = null }) {
   await idb.put('assets', a);
   state.assets.unshift(a);
   emit();
+  return a;
+}
+
+export async function updateAsset(id, patch) {
+  const i = state.assets.findIndex((a) => a.id === id);
+  if (i < 0) return null;
+  const a = { ...state.assets[i], ...patch };
+  state.assets[i] = a;
+  emit();
+  await idb.put('assets', a);
   return a;
 }
 
