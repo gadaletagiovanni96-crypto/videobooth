@@ -1,7 +1,7 @@
 /** Pannello Live: stato telefono, AVVIA, avanzamento e revisione (Approva / Scarta) */
 import { $, $$, esc, toast, blobUrl, fmtTime } from '../shared/ui.js';
 import { state, subscribe, activeEvent, eventTakes, takeById, select } from './store.js';
-import { startTake, cancelTake, isBusy, connectionType } from './booth.js';
+import { startTake, cancelTake, isBusy, connectionType, diagText } from './booth.js';
 import { approveTake, discardTake, rerender } from './renderQueue.js';
 import { downloadTake } from './backup.js';
 import { refreshIfNeeded, configured } from './google.js';
@@ -64,7 +64,7 @@ export function initLive() {
     const cam = state.booth.camera;
     const t = cam ? await connectionType(cam.peerId) : null;
     const label = { lan: 'rete locale', internet: 'via internet', relay: 'via server TURN' }[t] || '';
-    if (label !== netType) { netType = label; render(); }
+    if (label !== netType || !cam) { netType = label; render(); }
   }, 4000);
   setInterval(() => { if (currentTake()?.status === 'recording') render(); }, 200);
 
@@ -121,7 +121,7 @@ function render() {
   if (cam?.battery) meta.push(`🔋 ${cam.battery.level}%${cam.battery.charging ? '⚡' : ''}`);
   if (cam?.pending) meta.push(`📦 ${cam.pending} video da inviare`);
   if (cam && netType) meta.push(netType);
-  $('#camMeta').textContent = cam ? meta.join(' · ') : 'Apri “Dispositivi” e inquadra il QR “Fotocamera” con il telefono';
+  $('#camMeta').textContent = cam ? meta.join(' · ') : `Apri “Dispositivi” e inquadra il QR “Fotocamera” con il telefono. ${diagText()}`;
 
   // --- AVVIA
   const preset = byId(ev.presetId);

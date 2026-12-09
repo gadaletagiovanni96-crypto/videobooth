@@ -5,7 +5,7 @@
  *   (hotspot): veloce e senza consumare traffico internet.
  * - Tutto è cifrato con la password della stanza contenuta nel QR.
  */
-import { joinRoom } from '../../vendor/p2p.js';
+import { joinRoom, getRelaySockets } from '../../vendor/p2p.js';
 import cfg, { testMode } from './config.js';
 
 /** Link della stanza: <pagina>#<roomId>.<password> */
@@ -55,7 +55,8 @@ export function connect({ room, pass }, role) {
     peerHandlers.forEach((fn) => fn(peerId, true));
   });
   r.onPeerLeave(({ peerId }) => peerHandlers.forEach((fn) => fn(peerId, false)));
-  r.onError((e) => errorHandlers.forEach((fn) => fn(e)));
+  let lastError = null;
+  r.onError((e) => { lastError = e?.message || String(e); console.warn('[p2p]', e); errorHandlers.forEach((fn) => fn(e)); });
 
   return {
     role,
@@ -83,6 +84,18 @@ export function connect({ room, pass }, role) {
         if (local?.candidateType === 'srflx' || remote?.candidateType === 'srflx') return 'internet';
         return 'lan';
       } catch { return null; }
+    },
+    /** Diagnostica: server di collegamento (relay) aperti e dispositivi trovati */
+    diag() {
+      let socks = [];
+      try { socks = Object.values(getRelaySockets() || {}); } catch { /* */ }
+      return {
+        relaysOpen: socks.filter((s) => s.readyState === 1).length,
+        relaysTotal: socks.length,
+        peers: Object.keys(r.getPeers()).length,
+        online: navigator.onLine,
+        lastError,
+      };
     },
     leave: () => r.leave(),
   };

@@ -43,9 +43,18 @@ const net = connect(roomInfo, 'camera');
 function setConn() {
   const ok = !!state.regia;
   $('#connDot').className = `dot ${ok ? 'ok' : 'err'}`;
-  $('#connText').textContent = ok ? 'Regia collegata' : 'In attesa della regia…';
+  if (ok) { $('#connText').textContent = 'Regia collegata'; return; }
+  // diagnostica visibile: aiuta a capire se manca internet o se la regia non si trova
+  const d = net.diag();
+  let why = '';
+  if (!d.online) why = ' · nessuna rete';
+  else if (d.relaysTotal && !d.relaysOpen) why = ' · internet assente o bloccato';
+  else if (d.peers) why = ` · ${d.peers} dispositivo trovato, non è la regia`;
+  else why = ` · rete ${d.relaysOpen}/${d.relaysTotal}`;
+  $('#connText').textContent = `In attesa della regia…${why}`;
 }
 setConn();
+setInterval(setConn, 2000);
 
 function sendStatus(extra = {}) {
   if (!state.regia) return;

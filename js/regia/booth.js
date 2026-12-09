@@ -186,3 +186,15 @@ subscribe(async () => {
 
 export const connectionType = (peerId) => net?.connectionType(peerId) ?? null;
 export const activeStatuses = ACTIVE;
+
+/** Diagnostica collegamento: { relaysOpen, relaysTotal, peers, online, lastError } */
+export const diag = () => net?.diag() ?? null;
+
+/** Testo breve per l'utente quando il telefono non risulta collegato */
+export function diagText() {
+  const d = diag();
+  if (!d) return '';
+  if (!d.online) return 'Questo dispositivo non ha rete.';
+  if (d.relaysTotal && !d.relaysOpen) return `Internet assente o bloccato su questo dispositivo (server di collegamento 0/${d.relaysTotal}).`;
+  return `Server di collegamento ${d.relaysOpen}/${d.relaysTotal} · dispositivi trovati: ${d.peers}`;
+}
