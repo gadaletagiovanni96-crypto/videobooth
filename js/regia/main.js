@@ -55,19 +55,19 @@ function renderTop() {
 
 function renderChecklist(ev, cam, auth) {
   const items = [
-    { done: !google.configured() || auth.signedIn || (auth.everSignedIn && !!ev.drive), text: 'Accedi con il tuo account Google', tab: 'event', optional: !google.configured() },
-    { done: !!ev.drive, text: 'Crea la cartella Drive dell\'evento', tab: 'event', optional: !google.configured() },
-    { done: !!cam, text: 'Collega il telefono: inquadra il QR “Fotocamera”', tab: 'devices' },
+    { done: !google.configured() || auth.signedIn || (auth.everSignedIn && !!ev.drive), text: 'Accedi con il tuo account Google', tab: 'event', target: '#driveCard', optional: !google.configured() },
+    { done: !!ev.drive, text: 'Crea la cartella Drive dell\'evento', tab: 'event', target: '#driveCard', optional: !google.configured() },
+    { done: !!cam, text: 'Collega il telefono: inquadra il QR “Fotocamera”', tab: 'devices', target: '#qrCamera' },
     { done: cam && cam.state !== 'idle' && cam.state !== 'connecting', text: 'Sul telefono tocca “Attiva fotocamera”', tab: null },
-    { done: state.booth.displays.length > 0 || printedQr, text: 'Schermo QR ospiti collegato oppure QR stampato', tab: 'devices' },
-    { done: !!(ev.overlayAssetId || ev.musicAssetId), text: 'Facoltativo: cornice e musica', tab: 'assets', optional: true },
+    { done: state.booth.displays.length > 0 || printedQr, text: 'Schermo QR ospiti collegato oppure QR stampato', tab: 'devices', target: '#qrDisplay' },
+    { done: !!(ev.overlayAssetId || ev.musicAssetId), text: 'Facoltativo: cornice e musica', tab: 'assets', target: '[data-pane="assets"]', optional: true },
   ];
   const required = items.filter((i) => !i.optional);
   let hidden = false;
   try { hidden = sessionStorage.getItem('vb-hide-checklist') === '1'; } catch { /* */ }
   $('#checklist').classList.toggle('hidden', hidden || required.every((i) => i.done));
   $('#checkItems').innerHTML = items.map((i) => `<li class="${i.done ? 'done' : ''}"><span class="ic">${i.done ? '✅' : i.optional ? '▫️' : '⬜'}</span><span>${esc(i.text)}</span>
-    ${!i.done && i.tab ? `<button class="btn small go" data-goto="${i.tab}">Vai</button>` : ''}</li>`).join('');
+    ${!i.done && i.tab ? `<button class="btn small go" data-goto="${i.tab}" data-target='${i.target || ''}'>Vai</button>` : ''}</li>`).join('');
 }
 
 // collegato subito (prima del caricamento dati) così il primo tocco funziona sempre
@@ -100,7 +100,18 @@ async function boot() {
   addEventListener('offline', renderTop);
   renderTop();
 
-  document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) setTab(g.dataset.goto); });
+  document.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-goto]');
+    if (!g) return;
+    setTab(g.dataset.goto);
+    // porta in vista il riquadro giusto e lo evidenzia (su schermi larghi la scheda è già aperta a destra)
+    const el = g.dataset.target && document.querySelector(g.dataset.target);
+    const card = el?.closest('.card, .dev') || el;
+    if (card) {
+      requestAnimationFrame(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    }
+  });
   let initial = 'live';
   try { initial = sessionStorage.getItem('vb-tab') || 'live'; } catch { /* */ }
   setTab(initial);
