@@ -41,6 +41,13 @@
     <span>✨ È disponibile una versione nuova dell'app (un altro dispositivo la sta già usando).</span>
     <button class="btn small accent" onclick="location.reload()">Aggiorna ora</button>
   </div>
+  <div id="browserBanner" class="banner warn hidden">
+    <span>⚠️ Stai usando <b id="browserName">Opera</b>: blocca il collegamento diretto con il telefono. Apri questa pagina con <b>Chrome</b> o <b>Edge</b> (oppure usa il tablet come regia).</span>
+  </div>
+  <div id="iceBanner" class="banner warn hidden">
+    <span>🔌 Il telefono è stato trovato ma il collegamento diretto non riesce. Controlla: 1) regia aperta in Chrome/Edge (non Opera/Brave); 2) tutti i dispositivi sull'hotspot dello stesso telefono; 3) niente VPN o "risparmio dati".</span>
+    <button class="btn small" id="iceBannerBtn">Ok</button>
+  </div>
   <div id="backupBanner" class="banner hidden">
     <span>💾 Per continuare a salvare i video nella cartella del computer serve un tocco.</span>
     <button class="btn small" id="backupBannerBtn">Riattiva backup</button>

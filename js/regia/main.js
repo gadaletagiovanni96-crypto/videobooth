@@ -50,6 +50,7 @@ function renderTop() {
 
   const needAuth = c.auth > 0 || (auth.everSignedIn && !auth.signedIn && !!ev.drive);
   $('#authBanner').classList.toggle('hidden', !google.configured() || !needAuth);
+  $('#iceBanner').classList.toggle('hidden', !state.booth?.iceFailed);
   $('#updateBanner').classList.toggle('hidden', !state.booth.newVersion || state.takes.some((t) => ['countdown', 'recording', 'receiving', 'rendering'].includes(t.status)));
   $('#backupBanner').classList.toggle('hidden', !(backupState.name && backupState.needsPermission));
   renderChecklist(ev, cam, auth);
@@ -122,6 +123,12 @@ async function boot() {
 
   $('#eventSelect').addEventListener('change', (e) => setActiveEvent(e.target.value));
   $('#hideChecklist').addEventListener('click', () => { try { sessionStorage.setItem('vb-hide-checklist', '1'); } catch { /* */ } renderTop(); });
+  $('#iceBannerBtn').addEventListener('click', () => { if (state.booth) state.booth.iceFailed = false; $('#iceBanner').classList.add('hidden'); });
+  {
+    const ua = navigator.userAgent;
+    const bad = /OPR\/|Opera/.test(ua) ? 'Opera' : navigator.brave ? 'Brave' : null;
+    if (bad) { $('#browserName').textContent = bad; $('#browserBanner').classList.remove('hidden'); }
+  }
   $('#authBannerBtn').addEventListener('click', async () => { try { await google.signIn(); toast('Google ricollegato: riprendo i caricamenti', 'ok'); } catch (err) { toast(err.message, 'err'); } });
   $('#backupBannerBtn').addEventListener('click', regrant);
 

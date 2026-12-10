@@ -39,11 +39,15 @@ export function startBooth({ onRaw }) {
   net = connect(state.room, 'regia');
   window.__vbNet = net; // per i test automatici e la diagnostica da console
   net.onNewerVersion((v) => { state.booth.newVersion = v; emit(); });
+  net.onError((e) => {
+    if (/after exchanging SDP|configure TURN/i.test(e?.message || String(e))) { state.booth.iceFailed = true; emit(); }
+  });
   startWatchdog();
 
   net.on('hello', (d, peerId) => {
     if (!['camera', 'display'].includes(d?.role)) return;
     roles.set(peerId, d.role);
+    if (d.role === 'camera') state.booth.iceFailed = false;
     if (d.role === 'camera' && state.booth.camera?.peerId !== peerId) state.booth.camera = { peerId, state: 'connecting' };
     refreshPeers();
     pushTo(peerId, true);
